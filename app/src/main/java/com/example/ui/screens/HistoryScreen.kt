@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -39,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,21 +62,15 @@ fun HistoryScreen(
   onFilterChanged: (String) -> Unit,
   onReplayPayment: (PaymentEntity) -> Unit,
   onClearHistory: () -> Unit,
+  onBuildShareText: () -> String,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
   var showClearDialog by remember { mutableStateOf(false) }
 
-  val avgToday =
-    if (uiState.todayPayments.isNotEmpty()) {
-      uiState.todayTotal / uiState.todayPayments.size
-    } else {
-      0.0
-    }
-
   val filterOptions = remember {
-    listOf("all" to "All Apps") +
-      SupportedUpiApps.knownApps.take(5).map { it.id to it.displayName } +
-      listOf(SupportedUpiApps.OTHER_UPI_ID to "Other UPI")
+    listOf("all" to "All", "live" to "Live", "demo" to "Demo") +
+      SupportedUpiApps.knownApps.take(4).map { it.id to it.displayName }
   }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -94,15 +91,36 @@ fun HistoryScreen(
             color = MaterialTheme.colorScheme.onBackground,
           )
           if (uiState.payments.isNotEmpty()) {
-            IconButton(
-              onClick = { showClearDialog = true },
-              modifier = Modifier.minimumInteractiveComponentSize().testTag("clear_history_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.DeleteOutline,
-                contentDescription = stringResource(R.string.clear),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
+            Row {
+              IconButton(
+                onClick = {
+                  val sendIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                      type = "text/plain"
+                      putExtra(Intent.EXTRA_TEXT, onBuildShareText())
+                    }
+                  runCatching {
+                    context.startActivity(Intent.createChooser(sendIntent, "Share Daily Report"))
+                  }
+                },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("share_history_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Share,
+                  contentDescription = stringResource(R.string.history_export_summary),
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+              }
+              IconButton(
+                onClick = { showClearDialog = true },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("clear_history_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.DeleteOutline,
+                  contentDescription = stringResource(R.string.clear),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
             }
           }
         }
@@ -115,18 +133,18 @@ fun HistoryScreen(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           SummaryMetricCard(
-            label = stringResource(R.string.summary_today_total),
+            label = stringResource(R.string.kpi_today_total),
             value = CurrencyFormatter.formatInr(uiState.todayTotal),
             modifier = Modifier.weight(1.2f),
           )
           SummaryMetricCard(
-            label = stringResource(R.string.summary_total_count),
+            label = stringResource(R.string.kpi_today_count),
             value = uiState.todayPayments.size.toString(),
             modifier = Modifier.weight(0.8f),
           )
           SummaryMetricCard(
-            label = stringResource(R.string.summary_avg_ticket),
-            value = CurrencyFormatter.formatInr(avgToday),
+            label = stringResource(R.string.kpi_avg_ticket),
+            value = CurrencyFormatter.formatInr(uiState.averageToday),
             modifier = Modifier.weight(1f),
           )
         }

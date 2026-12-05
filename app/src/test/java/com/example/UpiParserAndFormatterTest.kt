@@ -1,98 +1,58 @@
 package com.example
 
 import com.example.domain.CurrencyFormatter
+import com.example.domain.QrCodeGenerator
 import com.example.domain.SpeechPhraseFormatter
-import com.example.domain.UpiNotificationParser
 import com.example.model.SoundboxLanguage
+import com.example.service.SystemStatusHelper
+import com.example.service.UpiTxnStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class UpiParserAndFormatterTest {
 
   @Test
-  fun `parses Google Pay incoming payment`() {
-    val parsed =
-      UpiNotificationParser.parse(
-        packageName = "com.google.android.apps.nbu.paisa.user",
-        title = "Rahul Sharma paid you ₹250",
-        text = "Money deposited into your bank account",
+  fun `generates scannable UPI QR matrix`() {
+    val uri =
+      SystemStatusHelper.buildUpiPaymentUri(
+        upiId = "mystore@okaxis",
+        merchantName = "My Store",
+        amount = 250.0,
+        txnRef = "PC1001",
       )
-    assertNotNull(parsed)
-    assertEquals(250.0, parsed!!.amount, 0.001)
-    assertEquals("Rahul Sharma", parsed.payerName)
-    assertEquals("gpay", parsed.appId)
+    val uriText = uri.toString()
+    assertTrue(uriText.startsWith("upi://pay?"))
+    assertTrue(uriText.contains("pa=mystore%40okaxis") || uriText.contains("pa=mystore@okaxis"))
+    assertTrue(uriText.contains("am=250.00"))
+
+    val matrix = QrCodeGenerator.encode(uriText)
+    assertNotNull(matrix)
+    assertTrue(matrix!!.size >= 21)
   }
 
   @Test
-  fun `parses PhonePe incoming payment with commas and paise`() {
-    val parsed =
-      UpiNotificationParser.parse(
-        packageName = "com.phonepe.app",
-        title = "Money Received",
-        text = "Received ₹1,250.50 from Priya Patel via PhonePe",
+  fun `parses NPCI UPI intent responses accurately`() {
+    val success =
+      SystemStatusHelper.parseUpiResponse(
+        "txnId=UPI998877&responseCode=00&Status=SUCCESS&txnRef=PC1001&ApprovalRefNo=456789",
       )
-    assertNotNull(parsed)
-    assertEquals(1250.50, parsed!!.amount, 0.001)
-    assertEquals("Priya Patel", parsed.payerName)
-    assertEquals("phonepe", parsed.appId)
-  }
-
-  @Test
-  fun `parses Paytm business payment`() {
-    val parsed =
-      UpiNotificationParser.parse(
-        packageName = "com.paytm.business",
-        title = "Payment Received",
-        text = "Rs. 499.00 received from Amit Verma (amit82@paytm)",
-      )
-    assertNotNull(parsed)
-    assertEquals(499.0, parsed!!.amount, 0.001)
-    assertEquals("Amit Verma", parsed.payerName)
-    assertEquals("amit82@paytm", parsed.upiHandle)
-    assertEquals("paytm", parsed.appId)
-  }
-
-  @Test
-  fun `parses generic bank UPI credit when allowOtherApps is true`() {
-    val parsed =
-      UpiNotificationParser.parse(
-        packageName = "com.sbi.lotusintouch",
-        title = "UPI Credit Alert",
-        text = "Your A/C XX1234 is credited with INR 3,500.00 from Sneha Iyer via UPI",
-        allowOtherApps = true,
-      )
-    assertNotNull(parsed)
-    assertEquals(3500.0, parsed!!.amount, 0.001)
-    assertEquals("other_upi", parsed.appId)
-  }
-
-  @Test
-  fun `rejects outgoing debit and failed notifications`() {
-    val debit =
-      UpiNotificationParser.parse(
-        packageName = "com.phonepe.app",
-        title = "Paid ₹500",
-        text = "You paid ₹500 to Grocery Store",
-      )
-    assertNull(debit)
+    assertEquals(UpiTxnStatus.SUCCESS, success.status)
+    assertEquals("UPI998877", success.txnId)
+    assertEquals("456789", success.approvalRefNo)
 
     val failed =
-      UpiNotificationParser.parse(
-        packageName = "com.google.android.apps.nbu.paisa.user",
-        title = "Payment failed",
-        text = "Rahul Sharma paid you ₹250 failed due to bank server",
-      )
-    assertNull(failed)
+      SystemStatusHelper.parseUpiResponse("Status=FAILURE&responseCode=ZM")
+    assertEquals(UpiTxnStatus.FAILURE, failed.status)
 
-    val otp =
-      UpiNotificationParser.parse(
-        packageName = "net.one97.paytm",
-        title = "OTP 482910",
-        text = "Use OTP to receive ₹500 cashback offer",
-      )
-    assertNull(otp)
+    val cancelled = SystemStatusHelper.parseUpiResponse(null)
+    assertEquals(UpiTxnStatus.CANCELLED, cancelled.status)
   }
 
   @Test

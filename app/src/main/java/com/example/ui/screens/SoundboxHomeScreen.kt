@@ -21,27 +21,28 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -80,6 +81,7 @@ fun SoundboxHomeScreen(
   uiState: PayChimeUiState,
   onToggleMute: () -> Unit,
   onUpdateStoreName: (String) -> Unit,
+  onCompleteSetup: (String, String) -> Unit,
   onReplayLast: () -> Unit,
   onReplayPayment: (PaymentEntity) -> Unit,
   onAmountChanged: (String) -> Unit,
@@ -88,7 +90,9 @@ fun SoundboxHomeScreen(
   onSimulatePayment: () -> Unit,
   onTestVoice: () -> Unit,
   onToggleAutoDemo: (Boolean) -> Unit,
-  onEnableNotificationsClick: () -> Unit,
+  onToggleRushHour: (Boolean) -> Unit,
+  onOpenDashboard: () -> Unit,
+  onOpenQrPay: () -> Unit,
   onOpenGuide: () -> Unit,
   onSeeAllHistory: () -> Unit,
   modifier: Modifier = Modifier,
@@ -103,11 +107,14 @@ fun SoundboxHomeScreen(
       "phonepe" to "PhonePe",
       "paytm" to "Paytm",
       "bhim" to "BHIM",
+      "amazon_pay" to "Amazon Pay",
+      "cred" to "CRED",
       "random" to "Any UPI",
     )
   }
 
   val recentPreview = remember(uiState.payments) { uiState.payments.take(5) }
+  val setupComplete = uiState.settings.isSetupComplete
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -120,7 +127,7 @@ fun SoundboxHomeScreen(
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Box(
             modifier =
@@ -168,15 +175,14 @@ fun SoundboxHomeScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              val isLive = uiState.readiness.notificationAccessGranted
+              val isMuted = uiState.settings.isMuted
               Surface(
-                onClick = onOpenGuide,
                 shape = RoundedCornerShape(99.dp),
                 color =
-                  if (isLive) {
-                    MaterialTheme.colorScheme.primaryContainer
-                  } else {
+                  if (isMuted) {
                     MaterialTheme.colorScheme.tertiaryContainer
+                  } else {
+                    MaterialTheme.colorScheme.primaryContainer
                   },
               ) {
                 Row(
@@ -185,30 +191,29 @@ fun SoundboxHomeScreen(
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                   Icon(
-                    imageVector =
-                      if (isLive) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                    imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = null,
                     tint =
-                      if (isLive) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                      } else {
+                      if (isMuted) {
                         MaterialTheme.colorScheme.onTertiaryContainer
+                      } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
                       },
                     modifier = Modifier.size(13.dp),
                   )
                   Text(
                     text =
-                      if (isLive) {
-                        stringResource(R.string.status_live_listening)
+                      if (isMuted) {
+                        stringResource(R.string.status_muted)
                       } else {
-                        stringResource(R.string.status_setup_needed)
+                        stringResource(R.string.status_voice_ready)
                       },
                     style = MaterialTheme.typography.labelSmall,
                     color =
-                      if (isLive) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                      } else {
+                      if (isMuted) {
                         MaterialTheme.colorScheme.onTertiaryContainer
+                      } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
                       },
                   )
                 }
@@ -218,6 +223,22 @@ fun SoundboxHomeScreen(
                 text = uiState.settings.language.displayName,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+
+          Surface(
+            onClick = onOpenGuide,
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("open_guide_button"),
+          ) {
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                contentDescription = stringResource(R.string.action_open_guide),
+                tint = MaterialTheme.colorScheme.onSurface,
               )
             }
           }
@@ -234,10 +255,7 @@ fun SoundboxHomeScreen(
             tonalElevation = 2.dp,
             modifier = Modifier.minimumInteractiveComponentSize().testTag("mute_toggle_button"),
           ) {
-            Box(
-              modifier = Modifier.size(48.dp),
-              contentAlignment = Alignment.Center,
-            ) {
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
               Icon(
                 imageVector =
                   if (uiState.settings.isMuted) {
@@ -263,59 +281,6 @@ fun SoundboxHomeScreen(
         }
       }
 
-      // Live Notification Access Callout Banner (when not yet enabled)
-      item(key = "setup_banner") {
-        AnimatedVisibility(visible = !uiState.readiness.notificationAccessGranted) {
-          OutlinedCard(
-            shape = RoundedCornerShape(18.dp),
-            colors =
-              CardDefaults.outlinedCardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-              ),
-          ) {
-            Column(
-              modifier = Modifier.padding(14.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.NotificationsActive,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                  text = stringResource(R.string.banner_setup_title),
-                  style = MaterialTheme.typography.titleMedium,
-                  color = MaterialTheme.colorScheme.onSurface,
-                )
-              }
-              Text(
-                text = stringResource(R.string.banner_setup_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                  onClick = onEnableNotificationsClick,
-                  modifier = Modifier.minimumInteractiveComponentSize().testTag("enable_listener_button"),
-                ) {
-                  Text(stringResource(R.string.banner_setup_cta))
-                }
-                TextButton(
-                  onClick = onOpenGuide,
-                  modifier = Modifier.minimumInteractiveComponentSize().testTag("open_guide_button"),
-                ) {
-                  Text(stringResource(R.string.nav_guide))
-                }
-              }
-            }
-          }
-        }
-      }
-
       // Signature Hardware Soundbox Card
       item(key = "soundbox_card") {
         SoundboxHardwareCard(
@@ -328,144 +293,281 @@ fun SoundboxHomeScreen(
         )
       }
 
-      // Quick Test / Simulate Payment Card
-      item(key = "simulator_card") {
-        ElevatedCard(
-          shape = RoundedCornerShape(20.dp),
-          colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-          elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+      // Quick Jump Bar: QR Collect & Analytics / Test Voice
+      item(key = "quick_actions") {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+          FilledTonalButton(
+            onClick = onOpenQrPay,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("quick_qr_button"),
           ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(
+              imageVector = Icons.Rounded.QrCode2,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(stringResource(R.string.nav_qr_pay))
+          }
+          FilledTonalButton(
+            onClick = onOpenDashboard,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("quick_dashboard_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.AutoGraph,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(stringResource(R.string.nav_dashboard))
+          }
+        }
+      }
+
+      // Shop Setup Card (shown only until setup is complete)
+      item(key = "setup_card") {
+        AnimatedVisibility(visible = !setupComplete) {
+          var draftStore by remember(uiState.settings.storeName) {
+            mutableStateOf(uiState.settings.storeName)
+          }
+          var draftUpi by remember(uiState.settings.merchantUpiId) {
+            mutableStateOf(
+              if (uiState.settings.merchantUpiId == "mystore@okaxis") "" else uiState.settings.merchantUpiId,
+            )
+          }
+
+          OutlinedCard(
+            shape = RoundedCornerShape(20.dp),
+            colors =
+              CardDefaults.outlinedCardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+              ),
+          ) {
+            Column(
+              modifier = Modifier.padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Verified,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                  text = stringResource(R.string.setup_card_title),
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
               Text(
-                text = stringResource(R.string.test_section_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                text = stringResource(R.string.test_section_subtitle),
+                text = stringResource(R.string.setup_card_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-            }
-
-            OutlinedTextField(
-              value = uiState.amountInput,
-              onValueChange = onAmountChanged,
-              modifier = Modifier.fillMaxWidth().testTag("amount_input"),
-              singleLine = true,
-              prefix = {
-                Text(
-                  text = "₹ ",
-                  fontFamily = JetBrainsMono,
-                  fontWeight = FontWeight.Bold,
-                  color = MaterialTheme.colorScheme.primary,
-                )
-              },
-              placeholder = { Text(stringResource(R.string.amount_hint)) },
-              keyboardOptions =
-                KeyboardOptions(
-                  keyboardType = KeyboardType.Decimal,
-                  imeAction = ImeAction.Done,
-                ),
-              keyboardActions =
-                KeyboardActions(
-                  onDone = {
-                    keyboardController?.hide()
-                    onSimulatePayment()
-                  },
-                ),
-              shape = RoundedCornerShape(14.dp),
-            )
-
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              quickAmounts.forEach { preset ->
-                SuggestionChip(
-                  onClick = { onQuickAmountClick(preset) },
-                  label = { Text("₹$preset", fontFamily = JetBrainsMono) },
-                  modifier = Modifier.testTag("preset_amount_$preset"),
-                )
-              }
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              simApps.forEach { (id, label) ->
-                FilterChip(
-                  selected = uiState.selectedSimAppId == id,
-                  onClick = { onSelectSimApp(id) },
-                  label = { Text(label) },
-                  modifier = Modifier.testTag("sim_app_$id"),
-                )
-              }
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+              OutlinedTextField(
+                value = draftStore,
+                onValueChange = { if (it.length <= 28) draftStore = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.store_name_dialog_title)) },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().testTag("setup_store_input"),
+              )
+              OutlinedTextField(
+                value = draftUpi,
+                onValueChange = { if (it.length <= 64) draftUpi = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.qr_upi_id_label)) },
+                placeholder = { Text(stringResource(R.string.qr_upi_id_hint)) },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().testTag("setup_upi_input"),
+              )
               Button(
                 onClick = {
                   keyboardController?.hide()
-                  onSimulatePayment()
+                  onCompleteSetup(draftStore, draftUpi)
                 },
                 shape = RoundedCornerShape(14.dp),
-                modifier =
-                  Modifier
-                    .weight(1f)
-                    .height(50.dp)
-                    .testTag("simulate_payment_button"),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("complete_setup_button"),
               ) {
-                Icon(
-                  imageVector = Icons.Rounded.PlayArrow,
-                  contentDescription = null,
-                  modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.size(6.dp))
-                Text(stringResource(R.string.receive_payment_cta))
-              }
-
-              TextButton(
-                onClick = onTestVoice,
-                modifier = Modifier.height(50.dp).testTag("test_voice_button"),
-              ) {
-                Text(stringResource(R.string.action_test_voice))
+                Text(stringResource(R.string.setup_finish_cta))
               }
             }
+          }
+        }
+      }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
+      // Demo & Counter Simulator Card (automatically disabled/hidden once setup is complete)
+      item(key = "simulator_card") {
+        AnimatedVisibility(visible = !setupComplete) {
+          ElevatedCard(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+          ) {
+            Column(
+              modifier = Modifier.padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                  text = stringResource(R.string.auto_demo_title),
-                  style = MaterialTheme.typography.bodyLarge,
-                  fontWeight = FontWeight.Medium,
+                  text = stringResource(R.string.test_section_title),
+                  style = MaterialTheme.typography.titleMedium,
                   color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                  text = stringResource(R.string.auto_demo_subtitle),
+                  text = stringResource(R.string.test_section_subtitle),
                   style = MaterialTheme.typography.bodyMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
-              Switch(
-                checked = uiState.autoDemoEnabled,
-                onCheckedChange = onToggleAutoDemo,
-                modifier = Modifier.testTag("auto_demo_switch"),
+
+              OutlinedTextField(
+                value = uiState.amountInput,
+                onValueChange = onAmountChanged,
+                modifier = Modifier.fillMaxWidth().testTag("amount_input"),
+                singleLine = true,
+                prefix = {
+                  Text(
+                    text = "₹ ",
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                },
+                placeholder = { Text(stringResource(R.string.amount_hint)) },
+                keyboardOptions =
+                  KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                  ),
+                keyboardActions =
+                  KeyboardActions(
+                    onDone = {
+                      keyboardController?.hide()
+                      onSimulatePayment()
+                    },
+                  ),
+                shape = RoundedCornerShape(14.dp),
               )
+
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                quickAmounts.forEach { preset ->
+                  SuggestionChip(
+                    onClick = { onQuickAmountClick(preset) },
+                    label = { Text("₹$preset", fontFamily = JetBrainsMono) },
+                    modifier = Modifier.testTag("preset_amount_$preset"),
+                  )
+                }
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                simApps.forEach { (id, label) ->
+                  FilterChip(
+                    selected = uiState.selectedSimAppId == id,
+                    onClick = { onSelectSimApp(id) },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("sim_app_$id"),
+                  )
+                }
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Button(
+                  onClick = {
+                    keyboardController?.hide()
+                    onSimulatePayment()
+                  },
+                  shape = RoundedCornerShape(14.dp),
+                  modifier =
+                    Modifier
+                      .weight(1f)
+                      .height(50.dp)
+                      .testTag("simulate_payment_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Spacer(modifier = Modifier.size(6.dp))
+                  Text(stringResource(R.string.receive_payment_cta))
+                }
+
+                TextButton(
+                  onClick = onTestVoice,
+                  modifier = Modifier.height(50.dp).testTag("test_voice_button"),
+                ) {
+                  Text(stringResource(R.string.action_test_voice))
+                }
+              }
+
+              HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                  Text(
+                    text = stringResource(R.string.auto_demo_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                  Text(
+                    text = stringResource(R.string.auto_demo_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Switch(
+                  checked = uiState.autoDemoEnabled,
+                  onCheckedChange = onToggleAutoDemo,
+                  modifier = Modifier.testTag("auto_demo_switch"),
+                )
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                  Text(
+                    text = stringResource(R.string.rush_hour_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                  Text(
+                    text = stringResource(R.string.rush_hour_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Switch(
+                  checked = uiState.settings.demoRushHour,
+                  onCheckedChange = onToggleRushHour,
+                  modifier = Modifier.testTag("rush_hour_switch"),
+                )
+              }
             }
           }
         }

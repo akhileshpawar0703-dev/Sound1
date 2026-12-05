@@ -3,17 +3,18 @@
 
     <!-- Navigation -->
     <string name="nav_soundbox">Soundbox</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_qr_pay">QR Pay</string>
     <string name="nav_history">History</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_guide">Guide</string>
 
     <!-- Soundbox Screen -->
-    <string name="status_live_listening">Live • Listening</string>
-    <string name="status_setup_needed">Setup Needed</string>
+    <string name="status_voice_ready">Voice Ready</string>
     <string name="status_muted">Muted</string>
     <string name="status_announcing">Announcing…</string>
     <string name="lcd_last_payment">LAST PAYMENT</string>
-    <string name="lcd_waiting">Waiting for UPI payment</string>
+    <string name="lcd_waiting">Tap Simulate or QR Pay to test</string>
     <string name="lcd_today">Today</string>
     <string name="lcd_payments_count">%1$d payments</string>
     <string name="action_mute">Mute soundbox</string>
@@ -21,74 +22,92 @@
     <string name="action_replay">Replay last announcement</string>
     <string name="action_test_voice">Test Voice</string>
     <string name="action_edit_store">Edit store name</string>
+    <string name="action_open_guide">Open setup &amp; usage guide</string>
     <string name="store_name_dialog_title">Store Name</string>
     <string name="store_name_hint">Enter your shop or business name</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="clear">Clear</string>
     <string name="see_all">See all</string>
-
-    <!-- Listener Banner -->
-    <string name="banner_setup_title">Enable Live UPI Detection</string>
-    <string name="banner_setup_body">Grant Notification Access so PayChime automatically announces payments from Google Pay, PhonePe, Paytm, BHIM, and all UPI apps.</string>
-    <string name="banner_setup_cta">Enable Now</string>
+    <string name="setup_card_title">Complete Shop Setup</string>
+    <string name="setup_card_subtitle">Enter your business name and UPI ID to switch to live counter mode (hides demo controls on this page).</string>
+    <string name="setup_finish_cta">Complete Setup</string>
+    <string name="setup_status_title">Shop Setup Completed</string>
+    <string name="setup_status_subtitle">Hides demo simulator controls on the Soundbox home page</string>
 
     <!-- Quick Test / Simulator -->
-    <string name="test_section_title">Test Soundbox</string>
-    <string name="test_section_subtitle">Try an instant voice announcement or auto-demo before going live</string>
+    <string name="test_section_title">Demo &amp; Counter Controls</string>
+    <string name="test_section_subtitle">Simulate any UPI payment or run a continuous counter demo</string>
     <string name="amount_hint">Enter amount</string>
-    <string name="receive_payment_cta">Simulate Payment</string>
-    <string name="auto_demo_title">Auto Demo Mode</string>
-    <string name="auto_demo_subtitle">Plays sample UPI payments every few seconds</string>
+    <string name="receive_payment_cta">Announce Payment</string>
+    <string name="auto_demo_title">Auto Demo Stream</string>
+    <string name="auto_demo_subtitle">Announces realistic sample UPI payments automatically</string>
+    <string name="rush_hour_title">Rush-Hour Speed</string>
+    <string name="rush_hour_subtitle">Faster payment arrivals (every 3–5 seconds)</string>
+
+    <!-- Dashboard Screen -->
+    <string name="dashboard_title">Demo Dashboard</string>
+    <string name="dashboard_subtitle">Live visualizations, app share, and one-tap demo scenarios</string>
+    <string name="dashboard_hourly_title">Hourly Collection Trend</string>
+    <string name="dashboard_app_share_title">UPI App Breakdown</string>
+    <string name="dashboard_demo_studio_title">Demo Scenario Launcher</string>
+    <string name="dashboard_load_sample">Load Full Shop Day</string>
+    <string name="dashboard_rush_burst">3x Rush Burst</string>
+    <string name="dashboard_reset_demo">Reset Data</string>
+    <string name="kpi_today_total">Today\'s Collection</string>
+    <string name="kpi_today_count">Payments Today</string>
+    <string name="kpi_avg_ticket">Avg. Ticket</string>
+    <string name="kpi_highest">Highest Today</string>
+    <string name="dashboard_empty_charts">Record or load sample payments to preview hourly and app-share visualizations.</string>
+
+    <!-- QR Pay Screen -->
+    <string name="qr_title">UPI QR &amp; Collect</string>
+    <string name="qr_subtitle">Works with every installed UPI app — zero extra permissions</string>
+    <string name="qr_scan_header">SCAN &amp; PAY WITH ANY UPI APP</string>
+    <string name="qr_upi_id_label">Merchant UPI ID</string>
+    <string name="qr_upi_id_hint">e.g. mystore@okaxis</string>
+    <string name="qr_edit_upi">Edit UPI ID</string>
+    <string name="qr_amount_optional">Dynamic QR Amount (optional)</string>
+    <string name="qr_open_upi_app">Launch UPI App</string>
+    <string name="qr_mark_received">Confirm QR Received &amp; Announce</string>
+    <string name="qr_copy_upi">Copy UPI ID</string>
+    <string name="qr_installed_apps_title">Installed UPI Apps Ready</string>
+    <string name="qr_no_upi_apps_found">No UPI app found on this device/emulator — tap "Confirm QR Received &amp; Announce" or use Demo Dashboard to test.</string>
 
     <!-- Recent Payments & History -->
-    <string name="recent_payments_title">Recent Payments</string>
+    <string name="recent_payments_title">Payment Ledger</string>
     <string name="empty_payments_title">No payments recorded yet</string>
-    <string name="empty_payments_body">Incoming payments from any UPI app or simulated tests will appear here with instant voice announcements.</string>
+    <string name="empty_payments_body">Payments from UPI Collect, QR confirmations, or Demo simulations appear here with instant voice replay.</string>
     <string name="history_search_hint">Search payer, UPI app, or amount</string>
     <string name="history_clear_confirm_title">Clear Payment History?</string>
     <string name="history_clear_confirm_body">This removes all saved payment records from this device.</string>
-    <string name="summary_today_total">Today\'s Collection</string>
-    <string name="summary_total_count">Payments Today</string>
-    <string name="summary_avg_ticket">Avg. Payment</string>
-    <string name="filter_all_apps">All Apps</string>
+    <string name="history_export_summary">Share Daily Report</string>
 
     <!-- Settings Screen -->
+    <string name="settings_store_section">Merchant Profile</string>
     <string name="settings_voice_section">Voice &amp; Audio</string>
     <string name="settings_language">Announcement Language</string>
     <string name="settings_volume">Announcement Volume</string>
+    <string name="settings_speech_speed">Voice Speed</string>
     <string name="settings_chime_title">Chime Bell Before Voice</string>
     <string name="settings_chime_subtitle">Plays a crisp ding-dong tone before announcing the amount</string>
     <string name="settings_vibrate_title">Vibrate on Payment</string>
     <string name="settings_vibrate_subtitle">Haptic confirmation pulse on each new payment</string>
     <string name="settings_keep_awake_title">Keep Counter Display Awake</string>
-    <string name="settings_keep_awake_subtitle">Prevents screen from sleeping while Soundbox tab is open</string>
-    <string name="settings_counter_service_title">Background Counter Mode</string>
-    <string name="settings_counter_service_subtitle">Keeps a persistent status notification active for reliable alerts</string>
+    <string name="settings_keep_awake_subtitle">Prevents screen from sleeping while PayChime is open</string>
     <string name="settings_tts_settings">Check System Voice Data</string>
-    <string name="settings_upi_apps_section">Supported UPI Apps</string>
-    <string name="settings_upi_apps_subtitle">Choose which payment apps PayChime listens to automatically</string>
-    <string name="settings_all_other_upi">All Other UPI &amp; Bank Apps</string>
-    <string name="settings_all_other_upi_subtitle">Detects incoming payment alerts from any bank or regional UPI app</string>
-    <string name="installed_badge">Installed</string>
+    <string name="settings_open_guide_title">Setup &amp; Usage Guide</string>
+    <string name="settings_open_guide_subtitle">View step-by-step instructions, UPI compatibility, and tips</string>
 
     <!-- Guide Screen -->
     <string name="guide_title">Setup &amp; Usage Guide</string>
-    <string name="guide_subtitle">Ready in 60 seconds — works with every UPI app on your phone</string>
-    <string name="guide_readiness_title">Live Readiness Checklist</string>
-    <string name="guide_step_1_title">1. Grant Notification Access</string>
-    <string name="guide_step_1_desc">Allows PayChime to read incoming payment alerts locally on your phone from Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, and bank apps.</string>
-    <string name="guide_step_2_title">2. Allow Background Running</string>
-    <string name="guide_step_2_desc">Disable battery restrictions for PayChime so Android never pauses your soundbox announcements during busy hours.</string>
-    <string name="guide_step_3_title">3. Check Voice &amp; Volume</string>
-    <string name="guide_step_3_desc">Ensure phone media volume is turned up and your preferred Indian language voice is installed in Speech Services.</string>
-    <string name="guide_how_title">How PayChime Works</string>
-    <string name="guide_faq_title">Shopkeeper Tips &amp; Privacy</string>
-    <string name="safety_disclaimer">PayChime announces payment notifications generated by your installed UPI apps locally on your device. Always confirm high-value settlements in your official UPI or bank app.</string>
-
-    <!-- Foreground Notification -->
-    <string name="fg_channel_name">PayChime Counter Mode</string>
-    <string name="fg_channel_desc">Keeps PayChime ready to announce incoming UPI payments</string>
-    <string name="fg_notif_title">PayChime Soundbox Active</string>
-    <string name="fg_notif_body">Listening for incoming UPI payments for %1$s</string>
+    <string name="guide_subtitle">Clean install, zero restricted permissions, works with every UPI app</string>
+    <string name="guide_readiness_title">Live Readiness Check</string>
+    <string name="guide_step_1_title">1. Installed UPI Apps</string>
+    <string name="guide_step_1_desc">PayChime connects directly with Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, CRED, and bank UPI apps via standard Android UPI intents.</string>
+    <string name="guide_step_2_title">2. Voice &amp; Media Volume</string>
+    <string name="guide_step_2_desc">Keep your phone media volume raised or pair a Bluetooth speaker for loud shop-counter announcements.</string>
+    <string name="guide_how_title">How to Use PayChime</string>
+    <string name="guide_faq_title">Shopkeeper Pro Tips &amp; Privacy</string>
+    <string name="safety_disclaimer">PayChime runs 100% locally on your device. Always verify final credit settlements in your official UPI or bank app before handing over high-value goods.</string>
 </resources>

@@ -1,11 +1,6 @@
 package com.example.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,68 +14,68 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.model.SoundboxLanguage
-import com.example.model.SupportedUpiApps
+import com.example.model.SpeechSpeed
 import com.example.model.VolumeLevel
 import com.example.service.SystemStatusHelper
 import com.example.ui.PayChimeUiState
+import com.example.ui.theme.JetBrainsMono
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
   uiState: PayChimeUiState,
+  onUpdateStoreName: (String) -> Unit,
+  onUpdateMerchantUpiId: (String) -> Unit,
+  onSetupCompleteToggle: (Boolean) -> Unit,
   onLanguageSelected: (SoundboxLanguage) -> Unit,
   onVolumeSelected: (VolumeLevel) -> Unit,
+  onSpeechSpeedSelected: (SpeechSpeed) -> Unit,
   onChimeToggle: (Boolean) -> Unit,
   onVibrateToggle: (Boolean) -> Unit,
   onKeepAwakeToggle: (Boolean) -> Unit,
-  onCounterModeToggle: (Boolean) -> Unit,
-  onAllowOtherUpiToggle: (Boolean) -> Unit,
-  onKnownAppToggle: (String, Boolean) -> Unit,
   onTestVoice: () -> Unit,
-  onNotifyMessage: (String) -> Unit,
+  onOpenGuide: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
-  val notificationPermLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-      if (granted) {
-        onCounterModeToggle(true)
-      } else {
-        onCounterModeToggle(true)
-        onNotifyMessage("Background Counter Mode started. Allow notifications in app settings to see its status bar indicator.")
-      }
-    }
+  var showEditStoreDialog by remember { mutableStateOf(false) }
+  var showEditUpiDialog by remember { mutableStateOf(false) }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -94,6 +89,90 @@ fun SettingsScreen(
           style = MaterialTheme.typography.headlineMedium,
           color = MaterialTheme.colorScheme.onBackground,
         )
+      }
+
+      // Merchant Profile Card
+      item(key = "merchant_profile_card") {
+        ElevatedCard(
+          shape = RoundedCornerShape(20.dp),
+          colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Text(
+              text = stringResource(R.string.settings_store_section),
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(R.string.store_name_dialog_title),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = uiState.settings.storeName,
+                  style = MaterialTheme.typography.bodyLarge,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
+              IconButton(
+                onClick = { showEditStoreDialog = true },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("settings_edit_store_button"),
+              ) {
+                Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.action_edit_store))
+              }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(R.string.qr_upi_id_label),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = uiState.settings.merchantUpiId,
+                  fontFamily = JetBrainsMono,
+                  style = MaterialTheme.typography.bodyLarge,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
+              IconButton(
+                onClick = { showEditUpiDialog = true },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("settings_edit_upi_button"),
+              ) {
+                Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.qr_edit_upi))
+              }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.setup_status_title),
+              subtitle = stringResource(R.string.setup_status_subtitle),
+              checked = uiState.settings.isSetupComplete,
+              onCheckedChange = onSetupCompleteToggle,
+              testTag = "setup_complete_switch",
+            )
+          }
+        }
       }
 
       // Voice & Audio Settings Card
@@ -152,6 +231,26 @@ fun SettingsScreen(
               }
             }
 
+            Text(
+              text = stringResource(R.string.settings_speech_speed),
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              SpeechSpeed.entries.forEach { speed ->
+                FilterChip(
+                  selected = uiState.settings.speechSpeed == speed,
+                  onClick = { onSpeechSpeedSelected(speed) },
+                  label = { Text(speed.label) },
+                  modifier = Modifier.testTag("speed_chip_${speed.code}"),
+                )
+              }
+            }
+
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
 
             SettingsSwitchRow(
@@ -180,31 +279,6 @@ fun SettingsScreen(
               checked = uiState.settings.keepScreenAwake,
               onCheckedChange = onKeepAwakeToggle,
               testTag = "keep_awake_switch",
-            )
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-
-            SettingsSwitchRow(
-              title = stringResource(R.string.settings_counter_service_title),
-              subtitle = stringResource(R.string.settings_counter_service_subtitle),
-              checked = uiState.settings.counterModeEnabled,
-              onCheckedChange = { wantEnabled ->
-                if (wantEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                  val hasPerm =
-                    ContextCompat.checkSelfPermission(
-                      context,
-                      Manifest.permission.POST_NOTIFICATIONS,
-                    ) == PackageManager.PERMISSION_GRANTED
-                  if (hasPerm) {
-                    onCounterModeToggle(true)
-                  } else {
-                    notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                  }
-                } else {
-                  onCounterModeToggle(wantEnabled)
-                }
-              },
-              testTag = "counter_mode_switch",
             )
 
             Row(
@@ -237,101 +311,117 @@ fun SettingsScreen(
         }
       }
 
-      // Supported UPI Apps Card
-      item(key = "upi_apps_card") {
+      // Guide Card
+      item(key = "guide_link_card") {
         ElevatedCard(
           shape = RoundedCornerShape(20.dp),
           colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
-          Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(onClick = onOpenGuide)
+                .padding(16.dp)
+                .testTag("settings_open_guide_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = stringResource(R.string.settings_upi_apps_section),
+                text = stringResource(R.string.settings_open_guide_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
               )
               Text(
-                text = stringResource(R.string.settings_upi_apps_subtitle),
+                text = stringResource(R.string.settings_open_guide_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
-
-            SettingsSwitchRow(
-              title = stringResource(R.string.settings_all_other_upi),
-              subtitle = stringResource(R.string.settings_all_other_upi_subtitle),
-              checked = uiState.settings.allowOtherUpiApps,
-              onCheckedChange = onAllowOtherUpiToggle,
-              testTag = "other_upi_switch",
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            SupportedUpiApps.knownApps.forEach { app ->
-              HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-              val enabled = app.id !in uiState.settings.disabledAppIds
-              val installed = app.id in uiState.installedAppIds
-              val brandColor = Color(app.brandColorHex)
-
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-              ) {
-                Box(
-                  modifier =
-                    Modifier
-                      .size(38.dp)
-                      .clip(CircleShape)
-                      .background(brandColor.copy(alpha = 0.14f)),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(
-                    text = app.shortCode,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = brandColor,
-                  )
-                }
-
-                Row(
-                  modifier = Modifier.weight(1f),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  Text(
-                    text = app.displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                  )
-                  if (installed) {
-                    Surface(
-                      color = MaterialTheme.colorScheme.primaryContainer,
-                      shape = RoundedCornerShape(99.dp),
-                    ) {
-                      Text(
-                        text = stringResource(R.string.installed_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                      )
-                    }
-                  }
-                }
-
-                Switch(
-                  checked = enabled,
-                  onCheckedChange = { onKnownAppToggle(app.id, it) },
-                  modifier = Modifier.testTag("upi_app_switch_${app.id}"),
-                )
-              }
-            }
           }
         }
       }
     }
+  }
+
+  if (showEditStoreDialog) {
+    var draftName by remember(uiState.settings.storeName) {
+      mutableStateOf(uiState.settings.storeName)
+    }
+    AlertDialog(
+      onDismissRequest = { showEditStoreDialog = false },
+      title = { Text(stringResource(R.string.store_name_dialog_title)) },
+      text = {
+        OutlinedTextField(
+          value = draftName,
+          onValueChange = { if (it.length <= 28) draftName = it },
+          singleLine = true,
+          placeholder = { Text(stringResource(R.string.store_name_hint)) },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            onUpdateStoreName(draftName)
+            showEditStoreDialog = false
+          },
+        ) {
+          Text(stringResource(R.string.save))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showEditStoreDialog = false }) {
+          Text(stringResource(R.string.cancel))
+        }
+      },
+    )
+  }
+
+  if (showEditUpiDialog) {
+    var draftUpi by remember(uiState.settings.merchantUpiId) {
+      mutableStateOf(uiState.settings.merchantUpiId)
+    }
+    AlertDialog(
+      onDismissRequest = { showEditUpiDialog = false },
+      title = { Text(stringResource(R.string.qr_upi_id_label)) },
+      text = {
+        OutlinedTextField(
+          value = draftUpi,
+          onValueChange = { if (it.length <= 64) draftUpi = it },
+          singleLine = true,
+          placeholder = { Text(stringResource(R.string.qr_upi_id_hint)) },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            onUpdateMerchantUpiId(draftUpi)
+            showEditUpiDialog = false
+          },
+        ) {
+          Text(stringResource(R.string.save))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showEditUpiDialog = false }) {
+          Text(stringResource(R.string.cancel))
+        }
+      },
+    )
   }
 }
 

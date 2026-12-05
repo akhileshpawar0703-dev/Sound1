@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.automirrored.rounded.Help
+import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SpeakerPhone
+import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SpeakerPhone
 import androidx.compose.material3.Icon
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -52,15 +55,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
-import com.example.service.SystemStatusHelper
+import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.GuideScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.QrPayScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SoundboxHomeScreen
 import kotlinx.coroutines.launch
 
 object PayChimeRoutes {
   const val SOUNDBOX = "soundbox"
+  const val DASHBOARD = "dashboard"
+  const val QR_PAY = "qr_pay"
   const val HISTORY = "history"
   const val SETTINGS = "settings"
   const val GUIDE = "guide"
@@ -84,6 +90,20 @@ private val navTabs =
       testTag = "nav_tab_soundbox",
     ),
     NavTab(
+      route = PayChimeRoutes.DASHBOARD,
+      labelRes = R.string.nav_dashboard,
+      selectedIcon = Icons.Rounded.AutoGraph,
+      unselectedIcon = Icons.Outlined.AutoGraph,
+      testTag = "nav_tab_dashboard",
+    ),
+    NavTab(
+      route = PayChimeRoutes.QR_PAY,
+      labelRes = R.string.nav_qr_pay,
+      selectedIcon = Icons.Rounded.QrCode2,
+      unselectedIcon = Icons.Outlined.QrCode2,
+      testTag = "nav_tab_qr_pay",
+    ),
+    NavTab(
       route = PayChimeRoutes.HISTORY,
       labelRes = R.string.nav_history,
       selectedIcon = Icons.Rounded.History,
@@ -96,13 +116,6 @@ private val navTabs =
       selectedIcon = Icons.Rounded.Settings,
       unselectedIcon = Icons.Outlined.Settings,
       testTag = "nav_tab_settings",
-    ),
-    NavTab(
-      route = PayChimeRoutes.GUIDE,
-      labelRes = R.string.nav_guide,
-      selectedIcon = Icons.AutoMirrored.Rounded.Help,
-      unselectedIcon = Icons.AutoMirrored.Outlined.HelpOutline,
-      testTag = "nav_tab_guide",
     ),
   )
 
@@ -117,7 +130,6 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
 
-  // Refresh system readiness & installed UPI apps whenever returning from Android Settings
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
@@ -128,7 +140,6 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  // Keep counter screen awake when enabled in Settings
   val activity = context as? Activity
   val keepAwake = uiState.settings.keepScreenAwake
   DisposableEffect(activity, keepAwake) {
@@ -159,6 +170,8 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
     }
   }
 
+  val showMainNavBar = currentDestination?.route != PayChimeRoutes.GUIDE
+
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useNavRail = maxWidth >= 600.dp
 
@@ -167,7 +180,7 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
       contentWindowInsets = WindowInsets.safeDrawing,
       snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
       bottomBar = {
-        if (!useNavRail) {
+        if (!useNavRail && showMainNavBar) {
           NavigationBar {
             navTabs.forEach { tab ->
               val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
@@ -181,7 +194,13 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                     contentDescription = label,
                   )
                 },
-                label = { Text(label) },
+                label = {
+                  Text(
+                    text = label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                },
                 modifier = Modifier.testTag(tab.testTag),
               )
             }
@@ -190,7 +209,7 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
       },
     ) { innerPadding ->
       Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-        if (useNavRail) {
+        if (useNavRail && showMainNavBar) {
           NavigationRail(modifier = Modifier.fillMaxHeight()) {
             navTabs.forEach { tab ->
               val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
@@ -221,6 +240,7 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                 uiState = uiState,
                 onToggleMute = viewModel::toggleMute,
                 onUpdateStoreName = viewModel::updateStoreName,
+                onCompleteSetup = viewModel::completeShopSetup,
                 onReplayLast = viewModel::replayLast,
                 onReplayPayment = viewModel::replayPayment,
                 onAmountChanged = viewModel::onAmountInputChanged,
@@ -229,11 +249,38 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                 onSimulatePayment = viewModel::simulatePayment,
                 onTestVoice = viewModel::testVoice,
                 onToggleAutoDemo = viewModel::toggleAutoDemo,
-                onEnableNotificationsClick = {
-                  SystemStatusHelper.openNotificationAccessSettings(context)
-                },
-                onOpenGuide = { navigateToTab(PayChimeRoutes.GUIDE) },
+                onToggleRushHour = viewModel::setDemoRushHour,
+                onOpenDashboard = { navigateToTab(PayChimeRoutes.DASHBOARD) },
+                onOpenQrPay = { navigateToTab(PayChimeRoutes.QR_PAY) },
+                onOpenGuide = { navController.navigate(PayChimeRoutes.GUIDE) },
                 onSeeAllHistory = { navigateToTab(PayChimeRoutes.HISTORY) },
+              )
+            }
+
+            composable(PayChimeRoutes.DASHBOARD) {
+              DashboardScreen(
+                uiState = uiState,
+                onLoadSampleDay = viewModel::loadSampleShopDay,
+                onRunRushBurst = viewModel::runRushHourBurst,
+                onResetDemoData = viewModel::clearHistory,
+                onGoToSoundbox = { navigateToTab(PayChimeRoutes.SOUNDBOX) },
+              )
+            }
+
+            composable(PayChimeRoutes.QR_PAY) {
+              QrPayScreen(
+                uiState = uiState,
+                onCollectAmountChanged = viewModel::onCollectAmountChanged,
+                onQuickAmountClick = viewModel::setCollectQuickAmount,
+                onUpdateMerchantUpiId = viewModel::updateMerchantUpiId,
+                onConfirmQrReceived = { raw -> viewModel.recordQrCounterPayment(raw) },
+                onRealUpiIntentResult = viewModel::handleRealUpiIntentResult,
+                onNotifyMessage = { msg ->
+                  scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(msg)
+                  }
+                },
               )
             }
 
@@ -244,27 +291,24 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                 onFilterChanged = viewModel::setHistoryAppFilter,
                 onReplayPayment = viewModel::replayPayment,
                 onClearHistory = viewModel::clearHistory,
+                onBuildShareText = viewModel::buildDailySummaryShareText,
               )
             }
 
             composable(PayChimeRoutes.SETTINGS) {
               SettingsScreen(
                 uiState = uiState,
+                onUpdateStoreName = viewModel::updateStoreName,
+                onUpdateMerchantUpiId = viewModel::updateMerchantUpiId,
+                onSetupCompleteToggle = viewModel::setSetupComplete,
                 onLanguageSelected = viewModel::setLanguage,
                 onVolumeSelected = viewModel::setVolumeLevel,
+                onSpeechSpeedSelected = viewModel::setSpeechSpeed,
                 onChimeToggle = viewModel::setChimeEnabled,
                 onVibrateToggle = viewModel::setVibrateEnabled,
                 onKeepAwakeToggle = viewModel::setKeepScreenAwake,
-                onCounterModeToggle = viewModel::setCounterModeEnabled,
-                onAllowOtherUpiToggle = viewModel::setAllowOtherUpiApps,
-                onKnownAppToggle = viewModel::toggleKnownApp,
                 onTestVoice = viewModel::testVoice,
-                onNotifyMessage = { msg ->
-                  scope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(msg)
-                  }
-                },
+                onOpenGuide = { navController.navigate(PayChimeRoutes.GUIDE) },
               )
             }
 
@@ -272,6 +316,7 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
               GuideScreen(
                 uiState = uiState,
                 onTestVoice = viewModel::testVoice,
+                onBackClick = { navController.popBackStack() },
               )
             }
           }

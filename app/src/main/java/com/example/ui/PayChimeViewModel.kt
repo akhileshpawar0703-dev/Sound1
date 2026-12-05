@@ -1,7 +1,6 @@
 package com.example.ui
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.PayChimeApplication
@@ -9,11 +8,15 @@ import com.example.data.PaymentEntity
 import com.example.data.SoundboxSettings
 import com.example.domain.CurrencyFormatter
 import com.example.model.SoundboxLanguage
+import com.example.model.SpeechSpeed
 import com.example.model.SupportedUpiApps
 import com.example.model.VolumeLevel
-import com.example.service.SoundboxForegroundService
+import com.example.service.InstalledUpiApp
 import com.example.service.SystemReadinessStatus
 import com.example.service.SystemStatusHelper
+import com.example.service.UpiIntentResponse
+import com.example.service.UpiTxnStatus
+import java.util.Calendar
 import kotlin.math.roundToLong
 import kotlin.random.Random
 import kotlinx.coroutines.Job
@@ -29,21 +32,40 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+data class HourlyCollection(
+  val hour24: Int,
+  val label: String,
+  val totalAmount: Double,
+  val count: Int,
+)
+
+data class AppShareSlice(
+  val appId: String,
+  val appName: String,
+  val totalAmount: Double,
+  val count: Int,
+  val percentage: Float,
+  val colorHex: Long,
+)
+
 data class PayChimeUiState(
   val settings: SoundboxSettings = SoundboxSettings(),
   val payments: List<PaymentEntity> = emptyList(),
   val todayPayments: List<PaymentEntity> = emptyList(),
   val todayTotal: Double = 0.0,
+  val averageToday: Double = 0.0,
+  val highestToday: Double = 0.0,
+  val hourlyCollections: List<HourlyCollection> = emptyList(),
+  val appBreakdown: List<AppShareSlice> = emptyList(),
   val isSpeaking: Boolean = false,
   val ttsReady: Boolean = false,
   val readiness: SystemReadinessStatus =
     SystemReadinessStatus(
-      notificationAccessGranted = false,
-      batteryUnrestricted = false,
       mediaVolumePercent = 100,
+      installedUpiApps = emptyList(),
     ),
-  val installedAppIds: Set<String> = emptySet(),
   val amountInput: String = "",
+  val collectAmountInput: String = "",
   val selectedSimAppId: String = "gpay",
   val autoDemoEnabled: Boolean = false,
   val historySearchQuery: String = "",
@@ -52,11 +74,19 @@ data class PayChimeUiState(
   val lastPayment: PaymentEntity?
     get() = payments.firstOrNull()
 
+  val installedUpiApps: List<InstalledUpiApp>
+    get() = readiness.installedUpiApps
+
   val filteredHistory: List<PaymentEntity>
     get() =
       payments.filter { item ->
         val matchesApp =
-          historyAppFilter == "all" || item.appId == historyAppFilter
+          when (historyAppFilter) {
+            "all" -> true
+            "live" -> !item.isSimulated
+            "demo" -> item.isSimulated
+            else -> item.appId == historyAppFilter
+          }
         val q = historySearchQuery.trim()
         val matchesQuery =
           q.isEmpty() ||
@@ -76,17 +106,18 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
   private val announcer = app.soundboxAnnouncer
 
   private val readinessFlow = MutableStateFlow(SystemStatusHelper.checkReadiness(application))
-  private val installedAppsFlow = MutableStateFlow(detectInstalledApps(application))
   private val amountInputFlow = MutableStateFlow("")
+  private val collectAmountInputFlow = MutableStateFlow("")
   private val selectedSimAppFlow = MutableStateFlow("gpay")
   private val autoDemoFlow = MutableStateFlow(false)
   private val historySearchFlow = MutableStateFlow("")
   private val historyFilterFlow = MutableStateFlow("all")
 
-  private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+  private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 6)
   val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
   private var autoDemoJob: Job? = null
+  private var rushBurstJob: Job? = null
 
   private val samplePayers =
     listOf(
@@ -100,9 +131,12 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
       "Divya Nair",
       "Vikram Rao",
       "Neha Joshi",
+      "Rohan Kulkarni",
+      "Meera Reddy",
     )
 
-  private val sampleAmounts = listOf(10.0, 20.0, 45.0, 60.0, 100.0, 150.0, 250.0, 499.0, 1200.0, 2500.0)
+  private val sampleAmounts =
+    listOf(15.0, 25.0, 45.0, 60.0, 100.0, 150.0, 240.0, 499.0, 850.0, 1200.0, 2500.0)
 
   val uiState: StateFlow<PayChimeUiState> =
     combine(
@@ -111,8 +145,8 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
       announcer.isSpeaking,
       announcer.ttsReady,
       readinessFlow,
-      installedAppsFlow,
       amountInputFlow,
+      collectAmountInputFlow,
       selectedSimAppFlow,
       autoDemoFlow,
       historySearchFlow,
@@ -124,9 +158,8 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
       val isSpeaking = values[2] as Boolean
       val ttsReady = values[3] as Boolean
       val readiness = values[4] as SystemReadinessStatus
-      @Suppress("UNCHECKED_CAST")
-      val installedApps = values[5] as Set<String>
-      val amountInput = values[6] as String
+      val amountInput = values[5] as String
+      val collectAmountInput = values[6] as String
       val selectedSimApp = values[7] as String
       val autoDemo = values[8] as Boolean
       val search = values[9] as String
@@ -135,17 +168,23 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
       val now = System.currentTimeMillis()
       val todayList = payments.filter { CurrencyFormatter.isToday(it.timestampMillis, now) }
       val todaySum = todayList.sumOf { it.amount }
+      val avg = if (todayList.isNotEmpty()) todaySum / todayList.size else 0.0
+      val max = todayList.maxOfOrNull { it.amount } ?: 0.0
 
       PayChimeUiState(
         settings = settings,
         payments = payments,
         todayPayments = todayList,
         todayTotal = todaySum,
+        averageToday = avg,
+        highestToday = max,
+        hourlyCollections = buildHourlyCollections(todayList, now),
+        appBreakdown = buildAppBreakdown(todayList),
         isSpeaking = isSpeaking,
         ttsReady = ttsReady,
         readiness = readiness,
-        installedAppIds = installedApps,
         amountInput = amountInput,
+        collectAmountInput = collectAmountInput,
         selectedSimAppId = selectedSimApp,
         autoDemoEnabled = autoDemo,
         historySearchQuery = search,
@@ -158,13 +197,19 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
     )
 
   fun refreshSystemStatus() {
-    val ctx = getApplication<Application>()
-    readinessFlow.value = SystemStatusHelper.checkReadiness(ctx)
-    installedAppsFlow.value = detectInstalledApps(ctx)
+    readinessFlow.value = SystemStatusHelper.checkReadiness(getApplication())
   }
 
   fun onAmountInputChanged(raw: String) {
-    val sanitized = buildString {
+    amountInputFlow.value = sanitizeDecimalInput(raw)
+  }
+
+  fun onCollectAmountChanged(raw: String) {
+    collectAmountInputFlow.value = sanitizeDecimalInput(raw)
+  }
+
+  private fun sanitizeDecimalInput(raw: String): String =
+    buildString {
       var dotSeen = false
       for (ch in raw) {
         if (ch.isDigit()) {
@@ -175,11 +220,13 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
         }
       }
     }.take(9)
-    amountInputFlow.value = sanitized
-  }
 
   fun setQuickAmount(value: Int) {
     amountInputFlow.value = value.toString()
+  }
+
+  fun setCollectQuickAmount(value: Int) {
+    collectAmountInputFlow.value = value.toString()
   }
 
   fun selectSimApp(appId: String) {
@@ -187,26 +234,79 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun simulatePayment() {
-    val raw = amountInputFlow.value
-    val parsed = raw.toDoubleOrNull()
+    val parsed = amountInputFlow.value.toDoubleOrNull()
     val rounded = parsed?.let { ((it * 100.0).roundToLong()) / 100.0 }
     if (rounded == null || rounded < 1.0 || rounded > 100_000.0) {
       _toastEvents.tryEmit("Enter an amount between ₹1 and ₹1,00,000.")
       return
     }
-    recordAndAnnounceSimulated(rounded, selectedSimAppFlow.value)
+    recordAndAnnounce(
+      amount = rounded,
+      appId = selectedSimAppFlow.value,
+      isSimulated = true,
+    )
   }
 
-  private fun recordAndAnnounceSimulated(amount: Double, simAppId: String) {
-    val simApp =
-      if (simAppId == "random") {
-        SupportedUpiApps.knownApps.take(4).random()
-      } else {
-        SupportedUpiApps.findById(simAppId) ?: SupportedUpiApps.knownApps.first()
+  fun recordQrCounterPayment(amountRaw: String, appId: String = "random") {
+    val parsed = amountRaw.toDoubleOrNull()
+    val rounded = parsed?.let { ((it * 100.0).roundToLong()) / 100.0 }
+    if (rounded == null || rounded < 1.0 || rounded > 100_000.0) {
+      _toastEvents.tryEmit("Enter the received ₹ amount first.")
+      return
+    }
+    recordAndAnnounce(
+      amount = rounded,
+      appId = appId,
+      isSimulated = false,
+      customPayer = "Counter QR Customer",
+    )
+    collectAmountInputFlow.value = ""
+  }
+
+  fun handleRealUpiIntentResult(
+    amount: Double,
+    appLabel: String,
+    appId: String,
+    response: UpiIntentResponse,
+  ) {
+    when (response.status) {
+      UpiTxnStatus.SUCCESS -> {
+        recordAndAnnounce(
+          amount = amount,
+          appId = appId,
+          isSimulated = false,
+          customPayer = "UPI Collect (${response.txnId?.takeLast(6) ?: "Verified"})",
+          customAppName = appLabel,
+        )
       }
-    val payer = samplePayers.random()
-    val firstName = payer.substringBefore(" ").lowercase()
-    val handle = "$firstName${Random.nextInt(10, 99)}@${simApp.id}"
+      UpiTxnStatus.SUBMITTED -> {
+        _toastEvents.tryEmit("Payment submitted/pending in $appLabel. Check your UPI app for confirmation.")
+      }
+      UpiTxnStatus.FAILURE -> {
+        _toastEvents.tryEmit("UPI payment failed in $appLabel.")
+      }
+      UpiTxnStatus.CANCELLED -> {
+        _toastEvents.tryEmit("UPI payment cancelled.")
+      }
+    }
+  }
+
+  private fun recordAndAnnounce(
+    amount: Double,
+    appId: String,
+    isSimulated: Boolean,
+    customPayer: String? = null,
+    customAppName: String? = null,
+  ) {
+    val targetApp =
+      if (appId == "random") {
+        SupportedUpiApps.knownApps.take(5).random()
+      } else {
+        SupportedUpiApps.findById(appId) ?: SupportedUpiApps.knownApps.first()
+      }
+    val payer = customPayer ?: samplePayers.random()
+    val firstName = payer.substringBefore(" ").lowercase().filter { it.isLetterOrDigit() }.ifBlank { "user" }
+    val handle = "$firstName${Random.nextInt(10, 99)}@${targetApp.id}"
 
     viewModelScope.launch {
       paymentRepository.recordPayment(
@@ -214,25 +314,88 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
           amount = amount,
           payerName = payer,
           upiHandle = handle,
-          appId = simApp.id,
-          appName = simApp.displayName,
-          isSimulated = true,
+          appId = targetApp.id,
+          appName = customAppName ?: targetApp.displayName,
+          isSimulated = isSimulated,
           timestampMillis = System.currentTimeMillis(),
         ),
       )
-      val s = uiState.value.settings
-      if (!s.isMuted) {
-        announcer.announcePayment(
-          amount = amount,
-          language = s.language,
-          volume = s.volumeLevel,
-          chimeEnabled = s.chimeEnabled,
-          vibrateEnabled = s.vibrateEnabled,
-        )
-      } else {
-        _toastEvents.tryEmit("Recorded (Soundbox is muted).")
-      }
+      announceIfUnmuted(amount)
     }
+  }
+
+  private fun announceIfUnmuted(amount: Double) {
+    val s = uiState.value.settings
+    if (!s.isMuted) {
+      announcer.announcePayment(
+        amount = amount,
+        language = s.language,
+        volume = s.volumeLevel,
+        speechRate = s.speechSpeed.rate,
+        chimeEnabled = s.chimeEnabled,
+        vibrateEnabled = s.vibrateEnabled,
+      )
+    } else {
+      _toastEvents.tryEmit("Payment saved (Soundbox is muted).")
+    }
+  }
+
+  fun loadSampleShopDay() {
+    viewModelScope.launch {
+      val now = System.currentTimeMillis()
+      val cal = Calendar.getInstance().apply { timeInMillis = now }
+      val currentHour = cal.get(Calendar.HOUR_OF_DAY).coerceAtLeast(10)
+
+      val templates =
+        listOf(
+          Triple(60.0, "gpay", "Rahul Sharma"),
+          Triple(120.0, "phonepe", "Priya Patel"),
+          Triple(45.0, "paytm", "Amit Verma"),
+          Triple(250.0, "gpay", "Sneha Iyer"),
+          Triple(499.0, "bhim", "Irfan Khan"),
+          Triple(180.0, "phonepe", "Anjali Gupta"),
+          Triple(850.0, "gpay", "Karan Singh"),
+          Triple(95.0, "amazon_pay", "Divya Nair"),
+          Triple(320.0, "paytm", "Vikram Rao"),
+          Triple(1200.0, "phonepe", "Neha Joshi"),
+          Triple(150.0, "cred", "Rohan Kulkarni"),
+          Triple(420.0, "gpay", "Meera Reddy"),
+        )
+
+      templates.forEachIndexed { idx, (amt, appId, payer) ->
+        val appInfo = SupportedUpiApps.findById(appId) ?: SupportedUpiApps.knownApps.first()
+        val hoursAgo = ((templates.size - 1 - idx) / 2).coerceAtMost((currentHour - 8).coerceAtLeast(1))
+        val ts =
+          now - (hoursAgo * 3_600_000L) - ((idx % 2) * 1_100_000L)
+        paymentRepository.recordPayment(
+          PaymentEntity(
+            amount = amt,
+            payerName = payer,
+            upiHandle = "${payer.substringBefore(" ").lowercase()}${12 + idx}@${appInfo.id}",
+            appId = appInfo.id,
+            appName = appInfo.displayName,
+            isSimulated = true,
+            timestampMillis = ts,
+          ),
+        )
+      }
+      _toastEvents.tryEmit("Loaded 12 sample UPI payments across today's hours.")
+      announceIfUnmuted(templates.last().first)
+    }
+  }
+
+  fun runRushHourBurst() {
+    rushBurstJob?.cancel()
+    rushBurstJob =
+      viewModelScope.launch {
+        _toastEvents.tryEmit("Rush-Hour Burst started (3 live announcements)…")
+        val burst = listOf(120.0 to "gpay", 450.0 to "phonepe", 75.0 to "paytm")
+        for ((idx, pair) in burst.withIndex()) {
+          if (!isActive) break
+          recordAndAnnounce(amount = pair.first, appId = pair.second, isSimulated = true)
+          if (idx < burst.lastIndex) delay(3_400L)
+        }
+      }
   }
 
   fun replayLast() {
@@ -254,6 +417,7 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
       amount = payment.amount,
       language = s.language,
       volume = s.volumeLevel,
+      speechRate = s.speechSpeed.rate,
       chimeEnabled = s.chimeEnabled,
       vibrateEnabled = s.vibrateEnabled,
     )
@@ -269,6 +433,7 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
       amount = 125.0,
       language = s.language,
       volume = s.volumeLevel,
+      speechRate = s.speechSpeed.rate,
       chimeEnabled = s.chimeEnabled,
       vibrateEnabled = s.vibrateEnabled,
     )
@@ -284,6 +449,37 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { settingsRepository.updateStoreName(name) }
   }
 
+  fun updateMerchantUpiId(upiId: String) {
+    viewModelScope.launch {
+      settingsRepository.updateMerchantUpiId(upiId)
+      _toastEvents.tryEmit("Merchant UPI ID saved.")
+    }
+  }
+
+  fun completeShopSetup(storeName: String, merchantUpiId: String) {
+    val cleanUpi = merchantUpiId.trim()
+    if (!cleanUpi.contains("@") || cleanUpi.length < 5) {
+      _toastEvents.tryEmit("Enter a valid Merchant UPI ID (e.g. yourshop@okaxis).")
+      return
+    }
+    toggleAutoDemo(false)
+    viewModelScope.launch {
+      settingsRepository.updateStoreName(storeName)
+      settingsRepository.updateMerchantUpiId(cleanUpi)
+      settingsRepository.setSetupComplete(true)
+      _toastEvents.tryEmit("Shop setup complete! Demo controls hidden on Soundbox.")
+    }
+  }
+
+  fun setSetupComplete(completed: Boolean) {
+    if (completed) {
+      toggleAutoDemo(false)
+    }
+    viewModelScope.launch {
+      settingsRepository.setSetupComplete(completed)
+    }
+  }
+
   fun setLanguage(language: SoundboxLanguage) {
     viewModelScope.launch {
       settingsRepository.setLanguage(language)
@@ -295,6 +491,10 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
 
   fun setVolumeLevel(level: VolumeLevel) {
     viewModelScope.launch { settingsRepository.setVolumeLevel(level) }
+  }
+
+  fun setSpeechSpeed(speed: SpeechSpeed) {
+    viewModelScope.launch { settingsRepository.setSpeechSpeed(speed) }
   }
 
   fun setChimeEnabled(enabled: Boolean) {
@@ -309,24 +509,11 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { settingsRepository.setKeepScreenAwake(enabled) }
   }
 
-  fun setCounterModeEnabled(enabled: Boolean) {
-    val ctx = getApplication<Application>()
-    viewModelScope.launch {
-      settingsRepository.setCounterModeEnabled(enabled)
-      if (enabled) {
-        SoundboxForegroundService.start(ctx, uiState.value.settings.storeName)
-      } else {
-        SoundboxForegroundService.stop(ctx)
-      }
+  fun setDemoRushHour(enabled: Boolean) {
+    viewModelScope.launch { settingsRepository.setDemoRushHour(enabled) }
+    if (autoDemoFlow.value) {
+      toggleAutoDemo(true)
     }
-  }
-
-  fun setAllowOtherUpiApps(allow: Boolean) {
-    viewModelScope.launch { settingsRepository.setAllowOtherUpiApps(allow) }
-  }
-
-  fun toggleKnownApp(appId: String, enabled: Boolean) {
-    viewModelScope.launch { settingsRepository.toggleKnownApp(appId, enabled) }
   }
 
   fun toggleAutoDemo(enabled: Boolean) {
@@ -336,10 +523,11 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
       autoDemoJob =
         viewModelScope.launch {
           while (isActive) {
-            delay(Random.nextLong(6_500L, 11_000L))
+            val isFast = uiState.value.settings.demoRushHour
+            val waitMs = if (isFast) Random.nextLong(3_200L, 5_200L) else Random.nextLong(6_500L, 10_500L)
+            delay(waitMs)
             if (!isActive) break
-            val amt = sampleAmounts.random()
-            recordAndAnnounceSimulated(amt, "random")
+            recordAndAnnounce(amount = sampleAmounts.random(), appId = "random", isSimulated = true)
           }
         }
     }
@@ -364,14 +552,82 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  private fun detectInstalledApps(context: Context): Set<String> =
-    SupportedUpiApps.knownApps
-      .filter { SupportedUpiApps.isInstalled(context, it) }
-      .map { it.id }
-      .toSet()
+  fun buildDailySummaryShareText(): String {
+    val state = uiState.value
+    val sb = StringBuilder()
+    sb.appendLine("${state.settings.storeName} — PayChime Daily Report")
+    sb.appendLine("Today's Collection: ${CurrencyFormatter.formatInr(state.todayTotal)}")
+    sb.appendLine("Total Payments: ${state.todayPayments.size}")
+    sb.appendLine("Average Ticket: ${CurrencyFormatter.formatInr(state.averageToday)}")
+    if (state.appBreakdown.isNotEmpty()) {
+      sb.appendLine("\nBy UPI App:")
+      state.appBreakdown.forEach { slice ->
+        sb.appendLine("• ${slice.appName}: ${CurrencyFormatter.formatInr(slice.totalAmount)} (${slice.count})")
+      }
+    }
+    return sb.toString().trim()
+  }
+
+  private fun buildHourlyCollections(
+    todayPayments: List<PaymentEntity>,
+    nowMillis: Long,
+  ): List<HourlyCollection> {
+    if (todayPayments.isEmpty()) return emptyList()
+    val currentCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val currentHour = currentCal.get(Calendar.HOUR_OF_DAY)
+    val earliestPaymentHour =
+      todayPayments.minOf { tsItem ->
+        Calendar.getInstance().apply { timeInMillis = tsItem.timestampMillis }.get(Calendar.HOUR_OF_DAY)
+      }
+    val startHour = minOf(earliestPaymentHour, (currentHour - 5).coerceAtLeast(8))
+    val endHour = maxOf(currentHour, startHour + 5).coerceAtMost(23)
+
+    val byHour =
+      todayPayments.groupBy { item ->
+        Calendar.getInstance().apply { timeInMillis = item.timestampMillis }.get(Calendar.HOUR_OF_DAY)
+      }
+
+    return (startHour..endHour).map { hr ->
+      val list = byHour[hr].orEmpty()
+      val label =
+        when {
+          hr == 0 -> "12a"
+          hr < 12 -> "${hr}a"
+          hr == 12 -> "12p"
+          else -> "${hr - 12}p"
+        }
+      HourlyCollection(
+        hour24 = hr,
+        label = label,
+        totalAmount = list.sumOf { it.amount },
+        count = list.size,
+      )
+    }
+  }
+
+  private fun buildAppBreakdown(todayPayments: List<PaymentEntity>): List<AppShareSlice> {
+    if (todayPayments.isEmpty()) return emptyList()
+    val grandTotal = todayPayments.sumOf { it.amount }.coerceAtLeast(1.0)
+    return todayPayments
+      .groupBy { it.appId }
+      .map { (appId, items) ->
+        val known = SupportedUpiApps.findById(appId)
+        val sum = items.sumOf { it.amount }
+        AppShareSlice(
+          appId = appId,
+          appName = items.first().appName,
+          totalAmount = sum,
+          count = items.size,
+          percentage = ((sum / grandTotal) * 100.0).toFloat(),
+          colorHex = known?.brandColorHex ?: 0xFF0B7A5C,
+        )
+      }
+      .sortedByDescending { it.totalAmount }
+  }
 
   override fun onCleared() {
     autoDemoJob?.cancel()
+    rushBurstJob?.cancel()
     super.onCleared()
   }
 }

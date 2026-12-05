@@ -35,3 +35,14 @@ enum class VolumeLevel(val code: String, val label: String, val gain: Float) {
       entries.firstOrNull { it.code == code } ?: HIGH
   }
 }
+
+enum class SpeechSpeed(val code: String, val label: String, val rate: Float) {
+  SLOW("slow", "Relaxed", 0.80f),
+  NORMAL("normal", "Standard", 0.92f),
+  FAST("fast", "Brisk", 1.08f);
+
+  companion object {
+    fun fromCode(code: String?): SpeechSpeed =
+      entries.firstOrNull { it.code == code } ?: NORMAL
+  }
+}

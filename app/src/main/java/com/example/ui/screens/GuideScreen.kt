@@ -18,19 +18,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Payment
 import androidx.compose.material.icons.rounded.Pending
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -56,6 +57,7 @@ import com.example.ui.PayChimeUiState
 fun GuideScreen(
   uiState: PayChimeUiState,
   onTestVoice: () -> Unit,
+  onBackClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -67,17 +69,32 @@ fun GuideScreen(
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       item(key = "guide_header") {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(
-            text = stringResource(R.string.guide_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-          )
-          Text(
-            text = stringResource(R.string.guide_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          IconButton(
+            onClick = onBackClick,
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("guide_back_button"),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+              contentDescription = "Back",
+            )
+          }
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = stringResource(R.string.guide_title),
+              style = MaterialTheme.typography.headlineMedium,
+              color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+              text = stringResource(R.string.guide_subtitle),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
 
@@ -99,7 +116,7 @@ fun GuideScreen(
         }
       }
 
-      // Live Readiness Checklist
+      // Live Readiness Check
       item(key = "readiness_card") {
         ElevatedCard(
           shape = RoundedCornerShape(20.dp),
@@ -115,56 +132,42 @@ fun GuideScreen(
               color = MaterialTheme.colorScheme.onSurface,
             )
 
-            ReadinessStepRow(
-              icon = Icons.Rounded.NotificationsActive,
+            val appCount = uiState.installedUpiApps.size
+            ReadinessRow(
+              icon = Icons.Rounded.Payment,
               title = stringResource(R.string.guide_step_1_title),
-              description = stringResource(R.string.guide_step_1_desc),
-              isDone = uiState.readiness.notificationAccessGranted,
-              statusLabel =
-                if (uiState.readiness.notificationAccessGranted) "Enabled" else "Required",
-              actionLabel =
-                if (uiState.readiness.notificationAccessGranted) "Manage" else "Grant Access",
-              onActionClick = { SystemStatusHelper.openNotificationAccessSettings(context) },
-              testTag = "guide_notification_access_button",
-            )
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-
-            ReadinessStepRow(
-              icon = Icons.Rounded.BatteryChargingFull,
-              title = stringResource(R.string.guide_step_2_title),
-              description = stringResource(R.string.guide_step_2_desc),
-              isDone = uiState.readiness.batteryUnrestricted,
-              statusLabel =
-                if (uiState.readiness.batteryUnrestricted) "Unrestricted" else "Recommended",
-              actionLabel =
-                if (uiState.readiness.batteryUnrestricted) "Review" else "Battery Settings",
-              onActionClick = { SystemStatusHelper.openBatteryOptimizationSettings(context) },
-              testTag = "guide_battery_button",
+              description =
+                if (appCount > 0) {
+                  "${stringResource(R.string.guide_step_1_desc)} Detected: ${uiState.installedUpiApps.joinToString(", ") { it.label }}."
+                } else {
+                  stringResource(R.string.guide_step_1_desc)
+                },
+              isDone = true,
+              statusLabel = if (appCount > 0) "$appCount Ready" else "All UPI",
+              actionLabel = null,
+              onActionClick = {},
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
 
             val vol = uiState.readiness.mediaVolumePercent
             val audioReady = uiState.ttsReady && vol >= 25
-            ReadinessStepRow(
+            ReadinessRow(
               icon = Icons.Rounded.RecordVoiceOver,
-              title = stringResource(R.string.guide_step_3_title),
-              description =
-                "${stringResource(R.string.guide_step_3_desc)} Current media volume: $vol%.",
+              title = stringResource(R.string.guide_step_2_title),
+              description = "${stringResource(R.string.guide_step_2_desc)} Current media volume: $vol%.",
               isDone = audioReady,
               statusLabel = "Vol $vol%",
               actionLabel = stringResource(R.string.action_test_voice),
               onActionClick = onTestVoice,
               secondaryActionLabel = "Voice Settings",
               onSecondaryActionClick = { SystemStatusHelper.openTtsSettings(context) },
-              testTag = "guide_test_voice_button",
             )
           }
         }
       }
 
-      // How PayChime Works
+      // How to Use PayChime
       item(key = "how_it_works") {
         ElevatedCard(
           shape = RoundedCornerShape(20.dp),
@@ -182,21 +185,21 @@ fun GuideScreen(
 
             GuideInfoItem(
               number = "1",
-              title = "Works with every UPI app",
+              title = "Countertop UPI QR & Collect",
               body =
-                "Whenever a customer pays via Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, CRED, WhatsApp Pay, or your bank app, Android shows a payment alert.",
+                "Set your Merchant UPI ID in QR Pay or Settings. Customers scan your standee QR from any UPI app, or launch any installed UPI app directly to collect and auto-announce on confirmation.",
             )
             GuideInfoItem(
               number = "2",
-              title = "Smart credit-only detection",
+              title = "One-tap Soundbox & Demo Dashboard",
               body =
-                "PayChime automatically filters out outgoing payments, OTPs, failed requests, and promos—announcing only confirmed incoming payments.",
+                "Use the Soundbox tab for quick rupee alerts or Auto Demo Stream, and open Dashboard to view hourly collection charts, UPI app share, and one-tap shop-day demos.",
             )
             GuideInfoItem(
               number = "3",
-              title = "Instant chime & regional voice",
+              title = "Multi-language regional voice",
               body =
-                "Your device plays a clear bell chime and speaks the exact rupee & paise amount aloud in English, हिन्दी, मराठी, தமிழ், తెలుగు, or বাংলা.",
+                "Switch instantly between English, हिन्दी, मराठी, தமிழ், తెలుగు, and বাংলা with customizable chime bell, voice speed, and volume.",
             )
           }
         }
@@ -219,22 +222,22 @@ fun GuideScreen(
             )
 
             TipRow(
+              icon = Icons.Rounded.QrCode2,
+              title = "Zero restricted permissions required",
+              body =
+                "PayChime never asks for SMS, Accessibility, or Notification Listener access—so it installs smoothly on any Android phone without security blocks.",
+            )
+            TipRow(
               icon = Icons.Rounded.BluetoothAudio,
               title = "Pair a Bluetooth speaker for loud shops",
               body =
-                "Connect any mini Bluetooth speaker to your phone and set Volume to High in Settings for crystal-clear counter announcements.",
-            )
-            TipRow(
-              icon = Icons.Rounded.Storefront,
-              title = "Keep UPI app notifications ON",
-              body =
-                "Make sure notifications are enabled inside PhonePe Business, Google Pay for Business, Paytm, or BHIM so alerts arrive without delay.",
+                "Connect any mini Bluetooth speaker to your phone and set Volume to High in Settings for clear counter announcements.",
             )
             TipRow(
               icon = Icons.Rounded.Lock,
-              title = "100% private & on-device",
+              title = "100% private & offline-first",
               body =
-                "PayChime never uploads your notifications, customer names, or payment history to any external server. Everything stays locally on your phone.",
+                "Your store profile, UPI ID, and transaction history stay locally on your device.",
             )
           }
         }
@@ -253,15 +256,14 @@ fun GuideScreen(
 }
 
 @Composable
-private fun ReadinessStepRow(
+private fun ReadinessRow(
   icon: ImageVector,
   title: String,
   description: String,
   isDone: Boolean,
   statusLabel: String,
-  actionLabel: String,
+  actionLabel: String?,
   onActionClick: () -> Unit,
-  testTag: String,
   secondaryActionLabel: String? = null,
   onSecondaryActionClick: (() -> Unit)? = null,
 ) {
@@ -327,28 +329,21 @@ private fun ReadinessStepRow(
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      if (isDone) {
-        OutlinedButton(
-          onClick = onActionClick,
-          modifier = Modifier.minimumInteractiveComponentSize().testTag(testTag),
-        ) {
-          Text(actionLabel)
-        }
-      } else {
+    if (actionLabel != null) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
           onClick = onActionClick,
-          modifier = Modifier.minimumInteractiveComponentSize().testTag(testTag),
+          modifier = Modifier.minimumInteractiveComponentSize().testTag("guide_test_voice_button"),
         ) {
           Text(actionLabel)
         }
-      }
-      if (secondaryActionLabel != null && onSecondaryActionClick != null) {
-        OutlinedButton(
-          onClick = onSecondaryActionClick,
-          modifier = Modifier.minimumInteractiveComponentSize(),
-        ) {
-          Text(secondaryActionLabel)
+        if (secondaryActionLabel != null && onSecondaryActionClick != null) {
+          OutlinedButton(
+            onClick = onSecondaryActionClick,
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Text(secondaryActionLabel)
+          }
         }
       }
     }

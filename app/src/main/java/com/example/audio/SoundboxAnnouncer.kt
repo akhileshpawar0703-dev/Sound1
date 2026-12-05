@@ -101,6 +101,7 @@ class SoundboxAnnouncer(private val context: Context) {
     amount: Double,
     language: SoundboxLanguage,
     volume: VolumeLevel,
+    speechRate: Float = 0.92f,
     chimeEnabled: Boolean,
     vibrateEnabled: Boolean,
   ) {
@@ -118,7 +119,7 @@ class SoundboxAnnouncer(private val context: Context) {
           delay(90)
         }
         val phrase = SpeechPhraseFormatter.formatAnnouncement(amount, language)
-        speakText(phrase, language, volume.gain)
+        speakText(phrase, language, volume.gain, speechRate)
       }
   }
 
@@ -138,7 +139,12 @@ class SoundboxAnnouncer(private val context: Context) {
     return result >= TextToSpeech.LANG_AVAILABLE
   }
 
-  private fun speakText(text: String, language: SoundboxLanguage, gain: Float) {
+  private fun speakText(
+    text: String,
+    language: SoundboxLanguage,
+    gain: Float,
+    speechRate: Float,
+  ) {
     val engine = tts
     if (engine == null || !_ttsReady.value) {
       _isSpeaking.value = false
@@ -157,12 +163,12 @@ class SoundboxAnnouncer(private val context: Context) {
       }
 
     engine.language = chosenLocale
+    engine.setSpeechRate(speechRate.coerceIn(0.6f, 1.5f))
 
     val spokenPhrase =
       if (chosenLocale == targetLocale || language == SoundboxLanguage.EN) {
         text
       } else {
-        // Fallback if regional voice pack isn't downloaded yet: speak English words clearly
         text
       }
 
