@@ -1,0 +1,6 @@
+{
+  "name": "PayChime",
+  "description": "Universal UPI payment soundbox that announces incoming payments aloud across all UPI apps with multi-language voice, live counter LCD display, history, and setup guide.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
