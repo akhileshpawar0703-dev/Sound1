@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
@@ -71,7 +72,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.PaymentEntity
 import com.example.ui.PayChimeUiState
+import com.example.ui.components.AutoListenSetupCard
 import com.example.ui.components.PaymentListItem
+import com.example.ui.components.PaymentReceiptDialog
 import com.example.ui.components.SoundboxHardwareCard
 import com.example.ui.theme.JetBrainsMono
 
@@ -84,6 +87,7 @@ fun SoundboxHomeScreen(
   onCompleteSetup: (String, String) -> Unit,
   onReplayLast: () -> Unit,
   onReplayPayment: (PaymentEntity) -> Unit,
+  onDeletePayment: (Long) -> Unit,
   onAmountChanged: (String) -> Unit,
   onQuickAmountClick: (Int) -> Unit,
   onSelectSimApp: (String) -> Unit,
@@ -95,10 +99,12 @@ fun SoundboxHomeScreen(
   onOpenQrPay: () -> Unit,
   onOpenGuide: () -> Unit,
   onSeeAllHistory: () -> Unit,
+  onRefreshReadiness: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val keyboardController = LocalSoftwareKeyboardController.current
   var showEditStoreDialog by remember { mutableStateOf(false) }
+  var selectedReceipt by remember { mutableStateOf<PaymentEntity?>(null) }
 
   val quickAmounts = remember { listOf(10, 50, 100, 250, 500, 1000) }
   val simApps = remember {
@@ -176,13 +182,13 @@ fun SoundboxHomeScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               val isMuted = uiState.settings.isMuted
+              val autoActive = uiState.readiness.notificationAccessGranted && uiState.settings.autoListenEnabled
               Surface(
                 shape = RoundedCornerShape(99.dp),
                 color =
-                  if (isMuted) {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                  } else {
-                    MaterialTheme.colorScheme.primaryContainer
+                  when {
+                    isMuted || !autoActive -> MaterialTheme.colorScheme.tertiaryContainer
+                    else -> MaterialTheme.colorScheme.primaryContainer
                   },
               ) {
                 Row(
@@ -194,35 +200,40 @@ fun SoundboxHomeScreen(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = null,
                     tint =
-                      if (isMuted) {
-                        MaterialTheme.colorScheme.onTertiaryContainer
-                      } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
+                      when {
+                        isMuted || !autoActive -> MaterialTheme.colorScheme.onTertiaryContainer
+                        else -> MaterialTheme.colorScheme.onPrimaryContainer
                       },
                     modifier = Modifier.size(13.dp),
                   )
                   Text(
                     text =
-                      if (isMuted) {
-                        stringResource(R.string.status_muted)
-                      } else {
-                        stringResource(R.string.status_voice_ready)
+                      when {
+                        isMuted -> stringResource(R.string.status_muted)
+                        autoActive -> stringResource(R.string.status_auto_listen_active)
+                        else -> stringResource(R.string.status_auto_listen_needed)
                       },
                     style = MaterialTheme.typography.labelSmall,
                     color =
-                      if (isMuted) {
-                        MaterialTheme.colorScheme.onTertiaryContainer
-                      } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
+                      when {
+                        isMuted || !autoActive -> MaterialTheme.colorScheme.onTertiaryContainer
+                        else -> MaterialTheme.colorScheme.onPrimaryContainer
                       },
                   )
                 }
               }
 
               Text(
-                text = uiState.settings.language.displayName,
+                text =
+                  if (setupComplete) {
+                    "${uiState.settings.merchantUpiId} • ${uiState.settings.language.displayName}"
+                  } else {
+                    uiState.settings.language.displayName
+                  },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
@@ -289,15 +300,26 @@ fun SoundboxHomeScreen(
           todayCount = uiState.todayPayments.size,
           isMuted = uiState.settings.isMuted,
           isSpeaking = uiState.isSpeaking,
+          mediaVolumePercent = uiState.readiness.mediaVolumePercent,
           onReplayClick = onReplayLast,
         )
       }
 
-      // Quick Jump Bar: QR Collect & Analytics / Test Voice
+      // Automatic UPI Notification Access Setup (auto-hides once granted)
+      item(key = "auto_listen_setup") {
+        AutoListenSetupCard(
+          notificationAccessGranted = uiState.readiness.notificationAccessGranted,
+          postNotificationsGranted = uiState.readiness.postNotificationsGranted,
+          autoBackgroundEnabled = uiState.settings.autoBackgroundEnabled,
+          onPermissionsChanged = onRefreshReadiness,
+        )
+      }
+
+      // Quick Jump Bar: QR Collect, Analytics & Test Voice
       item(key = "quick_actions") {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           FilledTonalButton(
             onClick = onOpenQrPay,
@@ -309,8 +331,8 @@ fun SoundboxHomeScreen(
               contentDescription = null,
               modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.size(6.dp))
-            Text(stringResource(R.string.nav_qr_pay))
+            Spacer(modifier = Modifier.size(5.dp))
+            Text(stringResource(R.string.nav_qr_pay), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           FilledTonalButton(
             onClick = onOpenDashboard,
@@ -322,8 +344,21 @@ fun SoundboxHomeScreen(
               contentDescription = null,
               modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.size(6.dp))
-            Text(stringResource(R.string.nav_dashboard))
+            Spacer(modifier = Modifier.size(5.dp))
+            Text(stringResource(R.string.nav_dashboard), maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+          if (setupComplete) {
+            FilledTonalButton(
+              onClick = onTestVoice,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("counter_test_voice_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.RecordVoiceOver,
+                contentDescription = stringResource(R.string.action_test_voice),
+                modifier = Modifier.size(18.dp),
+              )
+            }
           }
         }
       }
@@ -638,6 +673,7 @@ fun SoundboxHomeScreen(
               PaymentListItem(
                 payment = payment,
                 onReplayClick = { onReplayPayment(payment) },
+                onItemClick = { selectedReceipt = payment },
               )
               if (index < recentPreview.lastIndex) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -656,6 +692,15 @@ fun SoundboxHomeScreen(
         )
       }
     }
+  }
+
+  selectedReceipt?.let { receipt ->
+    PaymentReceiptDialog(
+      payment = receipt,
+      onDismiss = { selectedReceipt = null },
+      onReplay = { onReplayPayment(receipt) },
+      onDelete = { onDeletePayment(receipt.id) },
+    )
   }
 
   if (showEditStoreDialog) {

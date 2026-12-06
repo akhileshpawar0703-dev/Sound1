@@ -1,5 +1,7 @@
 package com.example.service
 
+import android.Manifest
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -7,8 +9,12 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.example.model.SupportedUpiApps
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class InstalledUpiApp(
   val packageName: String,
@@ -35,15 +41,93 @@ enum class UpiTxnStatus {
 data class SystemReadinessStatus(
   val mediaVolumePercent: Int,
   val installedUpiApps: List<InstalledUpiApp>,
+  val notificationAccessGranted: Boolean = false,
+  val listenerConnected: Boolean = false,
+  val postNotificationsGranted: Boolean = true,
 )
 
 object SystemStatusHelper {
 
-  fun checkReadiness(context: Context): SystemReadinessStatus =
-    SystemReadinessStatus(
+  private val listenerConnectedFlag = AtomicBoolean(false)
+
+  fun setListenerConnected(connected: Boolean) {
+    listenerConnectedFlag.set(connected)
+  }
+
+  fun checkReadiness(context: Context): SystemReadinessStatus {
+    val notifGranted = isNotificationAccessGranted(context)
+    if (notifGranted && !listenerConnectedFlag.get()) {
+      requestListenerRebind(context)
+    }
+    return SystemReadinessStatus(
       mediaVolumePercent = getMediaVolumePercent(context),
       installedUpiApps = discoverInstalledUpiApps(context),
+      notificationAccessGranted = notifGranted,
+      listenerConnected = listenerConnectedFlag.get(),
+      postNotificationsGranted = isPostNotificationsGranted(context),
     )
+  }
+
+  fun isNotificationAccessGranted(context: Context): Boolean {
+    val enabledPackages = NotificationManagerCompat.getEnabledListenerPackages(context)
+    if (context.packageName in enabledPackages) return true
+    val flat =
+      runCatching {
+        Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+      }.getOrNull().orEmpty()
+    return flat.contains(context.packageName)
+  }
+
+  fun isPostNotificationsGranted(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS,
+      ) == PackageManager.PERMISSION_GRANTED
+    } else {
+      true
+    }
+
+  fun requestListenerRebind(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+      runCatching {
+        NotificationListenerService.requestRebind(
+          ComponentName(context, UpiNotificationListenerService::class.java),
+        )
+      }
+    }
+  }
+
+  fun openNotificationListenerSettings(context: Context) {
+    val intent =
+      Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    val launched = runCatching { context.startActivity(intent) }.isSuccess
+    if (!launched) {
+      openAppDetailsSettings(context)
+    }
+  }
+
+  fun openAppDetailsSettings(context: Context) {
+    val intent =
+      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", context.packageName, null)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    runCatching { context.startActivity(intent) }
+  }
+
+  fun openBatterySettings(context: Context) {
+    val intent =
+      Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    val launched = runCatching { context.startActivity(intent) }.isSuccess
+    if (!launched) {
+      openAppDetailsSettings(context)
+    }
+  }
 
   fun getMediaVolumePercent(context: Context): Int {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 100
@@ -68,7 +152,7 @@ object SystemStatusHelper {
       .map { info ->
         val pkg = info.activityInfo.packageName
         val known = SupportedUpiApps.findByPackage(pkg)
-        val label = known?.displayName ?: info.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
+        val label = known?.displayName ?: info.loadLabel(pm).toString().trim().ifBlank { pkg }
         InstalledUpiApp(
           packageName = pkg,
           label = label,

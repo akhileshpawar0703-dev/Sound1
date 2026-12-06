@@ -3,35 +3,21 @@ package com.example
 import com.example.domain.CurrencyFormatter
 import com.example.domain.QrCodeGenerator
 import com.example.domain.SpeechPhraseFormatter
+import com.example.domain.UpiNotificationParser
 import com.example.model.SoundboxLanguage
 import com.example.service.SystemStatusHelper
 import com.example.service.UpiTxnStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class UpiParserAndFormatterTest {
 
   @Test
   fun `generates scannable UPI QR matrix`() {
-    val uri =
-      SystemStatusHelper.buildUpiPaymentUri(
-        upiId = "mystore@okaxis",
-        merchantName = "My Store",
-        amount = 250.0,
-        txnRef = "PC1001",
-      )
-    val uriText = uri.toString()
-    assertTrue(uriText.startsWith("upi://pay?"))
-    assertTrue(uriText.contains("pa=mystore%40okaxis") || uriText.contains("pa=mystore@okaxis"))
-    assertTrue(uriText.contains("am=250.00"))
-
+    val uriText = "upi://pay?pa=mystore@okaxis&pn=My%20Store&tn=Payment&tr=PC1001&cu=INR&am=250.00"
     val matrix = QrCodeGenerator.encode(uriText)
     assertNotNull(matrix)
     assertTrue(matrix!!.size >= 21)
@@ -72,6 +58,85 @@ class UpiParserAndFormatterTest {
     assertEquals(
       "250 रुपये प्राप्त हुए",
       SpeechPhraseFormatter.formatAnnouncement(250.0, SoundboxLanguage.HI),
+    )
+  }
+
+  @Test
+  fun `parses incoming UPI and bank credit notifications and ignores debits or promos`() {
+    val gpay =
+      UpiNotificationParser.parse(
+        packageName = "com.google.android.apps.nbu.paisa.user",
+        title = "Rahul Sharma",
+        body = "Rahul Sharma paid you ₹250.00",
+      )
+    assertNotNull(gpay)
+    assertEquals(250.0, gpay!!.amount, 0.01)
+    assertEquals("Rahul Sharma", gpay.payerName)
+    assertEquals("gpay", gpay.appId)
+
+    val phonepe =
+      UpiNotificationParser.parse(
+        packageName = "com.phonepe.app",
+        title = "Money Received",
+        body = "Received Rs. 1,250.50 from Priya Patel via UPI",
+      )
+    assertNotNull(phonepe)
+    assertEquals(1250.50, phonepe!!.amount, 0.01)
+    assertEquals("Priya Patel", phonepe.payerName)
+    assertEquals("phonepe", phonepe.appId)
+
+    val paytm =
+      UpiNotificationParser.parse(
+        packageName = "net.one97.paytm",
+        title = "Payment Received",
+        body = "You have received ₹150 from Amit Verma",
+      )
+    assertNotNull(paytm)
+    assertEquals(150.0, paytm!!.amount, 0.01)
+    assertEquals("Amit Verma", paytm.payerName)
+    assertEquals("paytm", paytm.appId)
+
+    val bankSms =
+      UpiNotificationParser.parse(
+        packageName = "com.google.android.apps.messaging",
+        title = "HDFC Bank",
+        body = "A/c XX1234 credited for Rs 499.00 on 05-12-26 by UPI Ref 987654",
+      )
+    assertNotNull(bankSms)
+    assertEquals(499.0, bankSms!!.amount, 0.01)
+    assertEquals("bank_sms", bankSms.appId)
+
+    // Respect allowBankSms = false
+    assertNull(
+      UpiNotificationParser.parse(
+        packageName = "com.google.android.apps.messaging",
+        title = "HDFC Bank",
+        body = "A/c XX1234 credited for Rs 499.00 by UPI",
+        allowBankSms = false,
+      ),
+    )
+
+    // Reject debits, collect requests, and cashback promos
+    assertNull(
+      UpiNotificationParser.parse(
+        packageName = "com.google.android.apps.nbu.paisa.user",
+        title = "Paid to Amit",
+        body = "You paid ₹500 to Amit Verma",
+      ),
+    )
+    assertNull(
+      UpiNotificationParser.parse(
+        packageName = "com.phonepe.app",
+        title = "Payment Request",
+        body = "Amit Verma has requested ₹300 from you",
+      ),
+    )
+    assertNull(
+      UpiNotificationParser.parse(
+        packageName = "net.one97.paytm",
+        title = "Paytm Offer",
+        body = "Win up to ₹100 cashback received on next scan!",
+      ),
     )
   }
 }

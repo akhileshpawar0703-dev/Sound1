@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,7 @@ fun GuideScreen(
   onBackClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  BackHandler(onBack = onBackClick)
   val context = LocalContext.current
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -132,20 +134,17 @@ fun GuideScreen(
               color = MaterialTheme.colorScheme.onSurface,
             )
 
-            val appCount = uiState.installedUpiApps.size
+            val notifGranted = uiState.readiness.notificationAccessGranted
             ReadinessRow(
               icon = Icons.Rounded.Payment,
               title = stringResource(R.string.guide_step_1_title),
-              description =
-                if (appCount > 0) {
-                  "${stringResource(R.string.guide_step_1_desc)} Detected: ${uiState.installedUpiApps.joinToString(", ") { it.label }}."
-                } else {
-                  stringResource(R.string.guide_step_1_desc)
-                },
-              isDone = true,
-              statusLabel = if (appCount > 0) "$appCount Ready" else "All UPI",
-              actionLabel = null,
-              onActionClick = {},
+              description = stringResource(R.string.guide_step_1_desc),
+              isDone = notifGranted,
+              statusLabel = if (notifGranted) "Active" else "Needed",
+              actionLabel = stringResource(R.string.action_enable_notif_access),
+              onActionClick = { SystemStatusHelper.openNotificationListenerSettings(context) },
+              secondaryActionLabel = if (!notifGranted) "App Info" else null,
+              onSecondaryActionClick = { SystemStatusHelper.openAppDetailsSettings(context) },
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
@@ -163,11 +162,24 @@ fun GuideScreen(
               secondaryActionLabel = "Voice Settings",
               onSecondaryActionClick = { SystemStatusHelper.openTtsSettings(context) },
             )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+
+            val bgReady = uiState.readiness.postNotificationsGranted && uiState.settings.autoBackgroundEnabled
+            ReadinessRow(
+              icon = Icons.Rounded.BluetoothAudio,
+              title = stringResource(R.string.guide_step_3_title),
+              description = stringResource(R.string.guide_step_3_desc),
+              isDone = bgReady,
+              statusLabel = if (bgReady) "Ready" else "Check",
+              actionLabel = stringResource(R.string.action_battery_settings),
+              onActionClick = { SystemStatusHelper.openBatterySettings(context) },
+            )
           }
         }
       }
 
-      // How to Use PayChime
+      // How Automatic Mode Works
       item(key = "how_it_works") {
         ElevatedCard(
           shape = RoundedCornerShape(20.dp),
@@ -185,21 +197,21 @@ fun GuideScreen(
 
             GuideInfoItem(
               number = "1",
-              title = "Countertop UPI QR & Collect",
+              title = "Enable Notification Access (Once)",
               body =
-                "Set your Merchant UPI ID in QR Pay or Settings. Customers scan your standee QR from any UPI app, or launch any installed UPI app directly to collect and auto-announce on confirmation.",
+                "Tap Enable Notification Access and turn on PayChime. On Android 13+ sideloaded APKs, if the toggle is greyed out, tap App Info → ⋮ (top right) → Allow restricted settings first.",
             )
             GuideInfoItem(
               number = "2",
-              title = "One-tap Soundbox & Demo Dashboard",
+              title = "Receive Money on Any UPI App",
               body =
-                "Use the Soundbox tab for quick rupee alerts or Auto Demo Stream, and open Dashboard to view hourly collection charts, UPI app share, and one-tap shop-day demos.",
+                "Whenever a customer pays via Google Pay, PhonePe, Paytm, BHIM, BharatPe, or your bank SMS arrives, PayChime reads the credit alert automatically and speaks the amount aloud.",
             )
             GuideInfoItem(
               number = "3",
-              title = "Multi-language regional voice",
+              title = "Zero Duplicate & Debit Protection",
               body =
-                "Switch instantly between English, हिन्दी, मराठी, தமிழ், తెలుగు, and বাংলা with customizable chime bell, voice speed, and volume.",
+                "PayChime automatically filters out outgoing payments, collect requests, OTPs, and promo offers—and prevents double announcements when both a UPI app and Bank SMS notify together.",
             )
           }
         }
@@ -223,9 +235,9 @@ fun GuideScreen(
 
             TipRow(
               icon = Icons.Rounded.QrCode2,
-              title = "Zero restricted permissions required",
+              title = "Ensure your UPI app sends notifications",
               body =
-                "PayChime never asks for SMS, Accessibility, or Notification Listener access—so it installs smoothly on any Android phone without security blocks.",
+                "Make sure notifications are enabled for GPay, PhonePe, Paytm, or Messages on this phone so PayChime receives the payment alert instantly.",
             )
             TipRow(
               icon = Icons.Rounded.BluetoothAudio,
@@ -237,7 +249,7 @@ fun GuideScreen(
               icon = Icons.Rounded.Lock,
               title = "100% private & offline-first",
               body =
-                "Your store profile, UPI ID, and transaction history stay locally on your device.",
+                "Notifications are parsed only in memory on your device—PayChime never uploads messages, UPI IDs, or payment history anywhere.",
             )
           }
         }

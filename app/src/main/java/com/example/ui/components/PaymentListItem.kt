@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ fun PaymentListItem(
   payment: PaymentEntity,
   onReplayClick: () -> Unit,
   modifier: Modifier = Modifier,
+  onItemClick: (() -> Unit)? = null,
 ) {
   val appInfo = SupportedUpiApps.findById(payment.appId)
   val badgeColor =
@@ -48,11 +50,15 @@ fun PaymentListItem(
       MaterialTheme.colorScheme.primary
     }
 
+  val rowModifier =
+    if (onItemClick != null) {
+      modifier.fillMaxWidth().clickable(onClick = onItemClick).padding(vertical = 10.dp)
+    } else {
+      modifier.fillMaxWidth().padding(vertical = 10.dp)
+    }
+
   Row(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .padding(vertical = 10.dp),
+    modifier = rowModifier,
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {

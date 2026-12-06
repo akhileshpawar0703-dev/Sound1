@@ -76,6 +76,7 @@ fun SoundboxHardwareCard(
   todayCount: Int,
   isMuted: Boolean,
   isSpeaking: Boolean,
+  mediaVolumePercent: Int = 100,
   onReplayClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -188,13 +189,32 @@ fun SoundboxHardwareCard(
               }
             }
 
-            Box(
-              modifier =
-                Modifier
-                  .size(11.dp)
-                  .clip(CircleShape)
-                  .background(ledBaseColor.copy(alpha = if (isSpeaking) pulseAlpha else 1f)),
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              if (!isMuted && mediaVolumePercent <= 20) {
+                Surface(
+                  color = SoundboxLedMuted.copy(alpha = 0.22f),
+                  shape = RoundedCornerShape(99.dp),
+                ) {
+                  Text(
+                    text = stringResource(R.string.low_volume_warning, mediaVolumePercent),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = SoundboxLcdInk,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                  )
+                }
+              }
+              Box(
+                modifier =
+                  Modifier
+                    .size(11.dp)
+                    .clip(CircleShape)
+                    .background(ledBaseColor.copy(alpha = if (isSpeaking) pulseAlpha else 1f)),
+              )
+            }
           }
 
           Spacer(modifier = Modifier.height(6.dp))

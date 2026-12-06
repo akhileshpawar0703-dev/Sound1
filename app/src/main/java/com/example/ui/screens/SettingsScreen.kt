@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -31,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.model.SoundboxLanguage
 import com.example.model.SpeechSpeed
@@ -63,6 +74,10 @@ fun SettingsScreen(
   onUpdateStoreName: (String) -> Unit,
   onUpdateMerchantUpiId: (String) -> Unit,
   onSetupCompleteToggle: (Boolean) -> Unit,
+  onAutoListenToggle: (Boolean) -> Unit,
+  onAutoBankSmsToggle: (Boolean) -> Unit,
+  onAutoBackgroundToggle: (Boolean) -> Unit,
+  onPermissionsChanged: () -> Unit,
   onLanguageSelected: (SoundboxLanguage) -> Unit,
   onVolumeSelected: (VolumeLevel) -> Unit,
   onSpeechSpeedSelected: (SpeechSpeed) -> Unit,
@@ -76,6 +91,12 @@ fun SettingsScreen(
   val context = LocalContext.current
   var showEditStoreDialog by remember { mutableStateOf(false) }
   var showEditUpiDialog by remember { mutableStateOf(false) }
+  val notifPermissionLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.RequestPermission(),
+    ) {
+      onPermissionsChanged()
+    }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -89,6 +110,119 @@ fun SettingsScreen(
           style = MaterialTheme.typography.headlineMedium,
           color = MaterialTheme.colorScheme.onBackground,
         )
+      }
+
+      // Automatic UPI Detection Card
+      item(key = "auto_detection_card") {
+        ElevatedCard(
+          shape = RoundedCornerShape(20.dp),
+          colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = stringResource(R.string.settings_auto_section),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              val granted = uiState.readiness.notificationAccessGranted
+              Surface(
+                color =
+                  if (granted) {
+                    MaterialTheme.colorScheme.primaryContainer
+                  } else {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                  },
+                shape = RoundedCornerShape(99.dp),
+              ) {
+                Text(
+                  text =
+                    if (granted) {
+                      stringResource(R.string.status_auto_listen_active)
+                    } else {
+                      stringResource(R.string.status_auto_listen_needed)
+                    },
+                  style = MaterialTheme.typography.labelSmall,
+                  color =
+                    if (granted) {
+                      MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                      MaterialTheme.colorScheme.onTertiaryContainer
+                    },
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+              }
+            }
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.settings_auto_listen_title),
+              subtitle = stringResource(R.string.settings_auto_listen_subtitle),
+              checked = uiState.settings.autoListenEnabled,
+              onCheckedChange = onAutoListenToggle,
+              testTag = "auto_listen_switch",
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.settings_auto_sms_title),
+              subtitle = stringResource(R.string.settings_auto_sms_subtitle),
+              checked = uiState.settings.autoBankSmsEnabled,
+              onCheckedChange = onAutoBankSmsToggle,
+              testTag = "auto_bank_sms_switch",
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+            SettingsSwitchRow(
+              title = stringResource(R.string.settings_auto_bg_title),
+              subtitle = stringResource(R.string.settings_auto_bg_subtitle),
+              checked = uiState.settings.autoBackgroundEnabled,
+              onCheckedChange = { enabled ->
+                onAutoBackgroundToggle(enabled)
+                if (
+                  enabled &&
+                  !uiState.readiness.postNotificationsGranted &&
+                  Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) {
+                  notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+              },
+              testTag = "auto_bg_service_switch",
+            )
+
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Button(
+                onClick = { SystemStatusHelper.openNotificationListenerSettings(context) },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("settings_notif_access_button"),
+              ) {
+                Text(stringResource(R.string.action_enable_notif_access))
+              }
+              OutlinedButton(
+                onClick = { SystemStatusHelper.openAppDetailsSettings(context) },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("settings_app_info_button"),
+              ) {
+                Text(stringResource(R.string.action_open_app_info))
+              }
+              OutlinedButton(
+                onClick = { SystemStatusHelper.openBatterySettings(context) },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("settings_battery_button"),
+              ) {
+                Text(stringResource(R.string.action_battery_settings))
+              }
+            }
+          }
+        }
       }
 
       // Merchant Profile Card
@@ -350,6 +484,111 @@ fun SettingsScreen(
               contentDescription = null,
               tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+          }
+        }
+      }
+
+      // About Us & Version Card
+      item(key = "about_us_card") {
+        ElevatedCard(
+          shape = RoundedCornerShape(20.dp),
+          colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Box(
+                modifier =
+                  Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Info,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+              }
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(R.string.settings_about_title),
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text =
+                    stringResource(
+                      R.string.settings_version_format,
+                      BuildConfig.VERSION_NAME,
+                      BuildConfig.VERSION_CODE,
+                    ),
+                  fontFamily = JetBrainsMono,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
+            }
+
+            Text(
+              text = stringResource(R.string.settings_about_body),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              listOf(
+                "All UPI Apps",
+                "6 Indian Languages",
+                "100% On-Device",
+                "Zero Ads",
+              ).forEach { badge ->
+                Surface(
+                  color = MaterialTheme.colorScheme.surfaceVariant,
+                  shape = RoundedCornerShape(99.dp),
+                ) {
+                  Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                  )
+                }
+              }
+            }
+
+            OutlinedButton(
+              onClick = {
+                val shareText =
+                  "Check out PayChime — a smart multi-language UPI Soundbox, QR Standee, and Shop Collection Tracker for Android!"
+                val intent =
+                  Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                  }
+                runCatching {
+                  context.startActivity(Intent.createChooser(intent, "Share PayChime"))
+                }
+              },
+              modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("share_app_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Share,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.size(8.dp))
+              Text(stringResource(R.string.settings_share_app))
+            }
           }
         }
       }

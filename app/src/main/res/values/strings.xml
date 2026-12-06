@@ -98,16 +98,51 @@
     <string name="settings_tts_settings">Check System Voice Data</string>
     <string name="settings_open_guide_title">Setup &amp; Usage Guide</string>
     <string name="settings_open_guide_subtitle">View step-by-step instructions, UPI compatibility, and tips</string>
+    <string name="settings_about_title">About PayChime</string>
+    <string name="settings_about_body">PayChime turns any Android phone into a reliable merchant UPI Soundbox with regional voice announcements, instant QR standee generation, and real-time counter analytics—100% private and offline-first.</string>
+    <string name="settings_version_format">Version %1$s (Build %2$d)</string>
+    <string name="settings_share_app">Share PayChime</string>
+    <string name="qr_share_standee">Share QR Standee</string>
+    <string name="qr_received_via">Received via</string>
+    <string name="low_volume_warning">Low Volume (%1$d%%)</string>
+    <string name="receipt_title">Payment Receipt</string>
+    <string name="receipt_delete">Delete Record</string>
+    <string name="all_time_summary">All-time: %1$s (%2$d payments)</string>
 
     <!-- Guide Screen -->
     <string name="guide_title">Setup &amp; Usage Guide</string>
-    <string name="guide_subtitle">Clean install, zero restricted permissions, works with every UPI app</string>
+    <string name="guide_subtitle">Automatic voice alerts for every UPI &amp; bank credit notification</string>
     <string name="guide_readiness_title">Live Readiness Check</string>
-    <string name="guide_step_1_title">1. Installed UPI Apps</string>
-    <string name="guide_step_1_desc">PayChime connects directly with Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, CRED, and bank UPI apps via standard Android UPI intents.</string>
+    <string name="guide_step_1_title">1. Automatic UPI Notification Access</string>
+    <string name="guide_step_1_desc">Required so PayChime automatically hears incoming GPay, PhonePe, Paytm, BHIM, and bank payment notifications.</string>
     <string name="guide_step_2_title">2. Voice &amp; Media Volume</string>
     <string name="guide_step_2_desc">Keep your phone media volume raised or pair a Bluetooth speaker for loud shop-counter announcements.</string>
-    <string name="guide_how_title">How to Use PayChime</string>
+    <string name="guide_step_3_title">3. Background &amp; Battery</string>
+    <string name="guide_step_3_desc">Keep background mode active and disable battery restrictions so alerts work even when the screen is off.</string>
+    <string name="guide_how_title">How Automatic Mode Works</string>
     <string name="guide_faq_title">Shopkeeper Pro Tips &amp; Privacy</string>
     <string name="safety_disclaimer">PayChime runs 100% locally on your device. Always verify final credit settlements in your official UPI or bank app before handing over high-value goods.</string>
+
+    <!-- Automatic UPI Listener & Foreground Service -->
+    <string name="notification_listener_label">PayChime Auto UPI Listener</string>
+    <string name="fg_channel_name">PayChime Live Soundbox</string>
+    <string name="fg_channel_desc">Keeps automatic UPI payment voice announcements ready in the background</string>
+    <string name="fg_notif_title">PayChime Soundbox Active</string>
+    <string name="fg_notif_body">Listening automatically for incoming UPI payments</string>
+    <string name="status_auto_listen_active">Auto-Listen On</string>
+    <string name="status_auto_listen_needed">Setup Auto-Listen</string>
+    <string name="auto_setup_title">Turn On Automatic Voice Alerts</string>
+    <string name="auto_setup_subtitle">Grant Notification Access so PayChime speaks automatically whenever anyone sends money to your phone via GPay, PhonePe, Paytm, BHIM, or Bank SMS.</string>
+    <string name="auto_setup_restricted_hint">If Notification Access is greyed out after installing the APK: tap App Info → ⋮ (top right) → Allow restricted settings, then enable PayChime.</string>
+    <string name="action_enable_notif_access">Enable Notification Access</string>
+    <string name="action_open_app_info">App Info (Restricted Settings)</string>
+    <string name="action_allow_bg_notif">Allow Background Status</string>
+    <string name="action_battery_settings">Battery Settings</string>
+    <string name="settings_auto_section">Automatic UPI Detection</string>
+    <string name="settings_auto_listen_title">Auto-Detect Incoming Payments</string>
+    <string name="settings_auto_listen_subtitle">Reads UPI &amp; bank credit alerts in real time and speaks the amount</string>
+    <string name="settings_auto_sms_title">Include Bank &amp; SMS Credits</string>
+    <string name="settings_auto_sms_subtitle">Also detect UPI credit alerts arriving via Messages / bank apps</string>
+    <string name="settings_auto_bg_title">Keep Soundbox Active in Background</string>
+    <string name="settings_auto_bg_subtitle">Runs a low-power foreground service so alerts work with screen off</string>
 </resources>

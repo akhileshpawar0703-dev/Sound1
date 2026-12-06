@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
@@ -53,6 +54,7 @@ import com.example.domain.CurrencyFormatter
 import com.example.model.SupportedUpiApps
 import com.example.ui.PayChimeUiState
 import com.example.ui.components.PaymentListItem
+import com.example.ui.components.PaymentReceiptDialog
 import com.example.ui.theme.JetBrainsMono
 
 @Composable
@@ -61,12 +63,14 @@ fun HistoryScreen(
   onSearchChanged: (String) -> Unit,
   onFilterChanged: (String) -> Unit,
   onReplayPayment: (PaymentEntity) -> Unit,
+  onDeletePayment: (Long) -> Unit,
   onClearHistory: () -> Unit,
   onBuildShareText: () -> String,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   var showClearDialog by remember { mutableStateOf(false) }
+  var selectedReceipt by remember { mutableStateOf<PaymentEntity?>(null) }
 
   val filterOptions = remember {
     listOf("all" to "All", "live" to "Live", "demo" to "Demo") +
@@ -158,6 +162,19 @@ fun HistoryScreen(
           modifier = Modifier.fillMaxWidth().testTag("history_search_input"),
           singleLine = true,
           leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+          trailingIcon = {
+            if (uiState.historySearchQuery.isNotEmpty()) {
+              IconButton(
+                onClick = { onSearchChanged("") },
+                modifier = Modifier.testTag("clear_history_search_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Close,
+                  contentDescription = stringResource(R.string.clear),
+                )
+              }
+            }
+          },
           placeholder = { Text(stringResource(R.string.history_search_hint)) },
           shape = RoundedCornerShape(14.dp),
         )
@@ -228,6 +245,7 @@ fun HistoryScreen(
               PaymentListItem(
                 payment = payment,
                 onReplayClick = { onReplayPayment(payment) },
+                onItemClick = { selectedReceipt = payment },
               )
               if (index < filtered.lastIndex) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -237,6 +255,15 @@ fun HistoryScreen(
         }
       }
     }
+  }
+
+  selectedReceipt?.let { receipt ->
+    PaymentReceiptDialog(
+      payment = receipt,
+      onDismiss = { selectedReceipt = null },
+      onReplay = { onReplayPayment(receipt) },
+      onDelete = { onDeletePayment(receipt.id) },
+    )
   }
 
   if (showClearDialog) {

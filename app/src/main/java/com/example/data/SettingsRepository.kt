@@ -21,6 +21,9 @@ data class SoundboxSettings(
   val storeName: String = "My Store",
   val merchantUpiId: String = "mystore@okaxis",
   val isSetupComplete: Boolean = false,
+  val autoListenEnabled: Boolean = true,
+  val autoBankSmsEnabled: Boolean = true,
+  val autoBackgroundEnabled: Boolean = true,
   val language: SoundboxLanguage = SoundboxLanguage.EN,
   val volumeLevel: VolumeLevel = VolumeLevel.HIGH,
   val speechSpeed: SpeechSpeed = SpeechSpeed.NORMAL,
@@ -37,6 +40,9 @@ class SettingsRepository(private val context: Context) {
     val STORE_NAME = stringPreferencesKey("store_name")
     val MERCHANT_UPI_ID = stringPreferencesKey("merchant_upi_id")
     val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
+    val AUTO_LISTEN = booleanPreferencesKey("auto_listen")
+    val AUTO_BANK_SMS = booleanPreferencesKey("auto_bank_sms")
+    val AUTO_BACKGROUND = booleanPreferencesKey("auto_background")
     val LANGUAGE = stringPreferencesKey("language")
     val VOLUME = stringPreferencesKey("volume")
     val SPEECH_SPEED = stringPreferencesKey("speech_speed")
@@ -53,6 +59,9 @@ class SettingsRepository(private val context: Context) {
         storeName = prefs[Keys.STORE_NAME]?.takeIf { it.isNotBlank() } ?: "My Store",
         merchantUpiId = prefs[Keys.MERCHANT_UPI_ID]?.takeIf { it.isNotBlank() } ?: "mystore@okaxis",
         isSetupComplete = prefs[Keys.SETUP_COMPLETE] ?: false,
+        autoListenEnabled = prefs[Keys.AUTO_LISTEN] ?: true,
+        autoBankSmsEnabled = prefs[Keys.AUTO_BANK_SMS] ?: true,
+        autoBackgroundEnabled = prefs[Keys.AUTO_BACKGROUND] ?: true,
         language = SoundboxLanguage.fromCode(prefs[Keys.LANGUAGE]),
         volumeLevel = VolumeLevel.fromCode(prefs[Keys.VOLUME]),
         speechSpeed = SpeechSpeed.fromCode(prefs[Keys.SPEECH_SPEED]),
@@ -82,6 +91,18 @@ class SettingsRepository(private val context: Context) {
 
   suspend fun setSetupComplete(completed: Boolean) {
     context.payChimeDataStore.edit { it[Keys.SETUP_COMPLETE] = completed }
+  }
+
+  suspend fun setAutoListenEnabled(enabled: Boolean) {
+    context.payChimeDataStore.edit { it[Keys.AUTO_LISTEN] = enabled }
+  }
+
+  suspend fun setAutoBankSmsEnabled(enabled: Boolean) {
+    context.payChimeDataStore.edit { it[Keys.AUTO_BANK_SMS] = enabled }
+  }
+
+  suspend fun setAutoBackgroundEnabled(enabled: Boolean) {
+    context.payChimeDataStore.edit { it[Keys.AUTO_BACKGROUND] = enabled }
   }
 
   suspend fun setLanguage(language: SoundboxLanguage) {

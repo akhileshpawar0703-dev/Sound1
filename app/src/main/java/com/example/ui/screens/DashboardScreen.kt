@@ -84,7 +84,7 @@ fun DashboardScreen(
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       item(key = "dash_header") {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(
             text = stringResource(R.string.dashboard_title),
             style = MaterialTheme.typography.headlineMedium,
@@ -95,6 +95,42 @@ fun DashboardScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          if (uiState.payments.isNotEmpty()) {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(99.dp),
+              ) {
+                Text(
+                  text =
+                    stringResource(
+                      R.string.all_time_summary,
+                      CurrencyFormatter.formatInr(uiState.allTimeTotal),
+                      uiState.payments.size,
+                    ),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+              }
+              if (uiState.todayPayments.isNotEmpty()) {
+                Surface(
+                  color = MaterialTheme.colorScheme.surfaceVariant,
+                  shape = RoundedCornerShape(99.dp),
+                ) {
+                  Text(
+                    text = "Live ${uiState.liveTodayCount} • Demo ${uiState.demoTodayCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                  )
+                }
+              }
+            }
+          }
         }
       }
 

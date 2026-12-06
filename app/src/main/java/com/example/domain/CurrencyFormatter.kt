@@ -37,6 +37,11 @@ object CurrencyFormatter {
     return formatter.format(Date(timestampMillis))
   }
 
+  fun formatFullDateTime(timestampMillis: Long): String {
+    val formatter = SimpleDateFormat("dd MMM yyyy, h:mm a", Locale.ENGLISH)
+    return formatter.format(Date(timestampMillis))
+  }
+
   fun isToday(timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): Boolean {
     val c1 = Calendar.getInstance().apply { timeInMillis = timestampMillis }
     val c2 = Calendar.getInstance().apply { timeInMillis = nowMillis }

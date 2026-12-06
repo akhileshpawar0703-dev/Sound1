@@ -53,8 +53,11 @@ data class PayChimeUiState(
   val payments: List<PaymentEntity> = emptyList(),
   val todayPayments: List<PaymentEntity> = emptyList(),
   val todayTotal: Double = 0.0,
+  val allTimeTotal: Double = 0.0,
   val averageToday: Double = 0.0,
   val highestToday: Double = 0.0,
+  val liveTodayCount: Int = 0,
+  val demoTodayCount: Int = 0,
   val hourlyCollections: List<HourlyCollection> = emptyList(),
   val appBreakdown: List<AppShareSlice> = emptyList(),
   val isSpeaking: Boolean = false,
@@ -168,16 +171,22 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
       val now = System.currentTimeMillis()
       val todayList = payments.filter { CurrencyFormatter.isToday(it.timestampMillis, now) }
       val todaySum = todayList.sumOf { it.amount }
+      val allTimeSum = payments.sumOf { it.amount }
       val avg = if (todayList.isNotEmpty()) todaySum / todayList.size else 0.0
       val max = todayList.maxOfOrNull { it.amount } ?: 0.0
+      val liveCount = todayList.count { !it.isSimulated }
+      val demoCount = todayList.count { it.isSimulated }
 
       PayChimeUiState(
         settings = settings,
         payments = payments,
         todayPayments = todayList,
         todayTotal = todaySum,
+        allTimeTotal = allTimeSum,
         averageToday = avg,
         highestToday = max,
+        liveTodayCount = liveCount,
+        demoTodayCount = demoCount,
         hourlyCollections = buildHourlyCollections(todayList, now),
         appBreakdown = buildAppBreakdown(todayList),
         isSpeaking = isSpeaking,
@@ -198,6 +207,7 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
 
   fun refreshSystemStatus() {
     readinessFlow.value = SystemStatusHelper.checkReadiness(getApplication())
+    app.syncBackgroundServiceState()
   }
 
   fun onAmountInputChanged(raw: String) {
@@ -450,8 +460,13 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun updateMerchantUpiId(upiId: String) {
+    val cleanUpi = upiId.trim()
+    if (!cleanUpi.contains("@") || cleanUpi.length < 5) {
+      _toastEvents.tryEmit("Enter a valid Merchant UPI ID (e.g. yourshop@okaxis).")
+      return
+    }
     viewModelScope.launch {
-      settingsRepository.updateMerchantUpiId(upiId)
+      settingsRepository.updateMerchantUpiId(cleanUpi)
       _toastEvents.tryEmit("Merchant UPI ID saved.")
     }
   }
@@ -477,6 +492,21 @@ class PayChimeViewModel(application: Application) : AndroidViewModel(application
     }
     viewModelScope.launch {
       settingsRepository.setSetupComplete(completed)
+    }
+  }
+
+  fun setAutoListenEnabled(enabled: Boolean) {
+    viewModelScope.launch { settingsRepository.setAutoListenEnabled(enabled) }
+  }
+
+  fun setAutoBankSmsEnabled(enabled: Boolean) {
+    viewModelScope.launch { settingsRepository.setAutoBankSmsEnabled(enabled) }
+  }
+
+  fun setAutoBackgroundEnabled(enabled: Boolean) {
+    viewModelScope.launch {
+      settingsRepository.setAutoBackgroundEnabled(enabled)
+      app.syncBackgroundServiceState(uiState.value.settings.copy(autoBackgroundEnabled = enabled))
     }
   }
 

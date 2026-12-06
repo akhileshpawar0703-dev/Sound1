@@ -243,6 +243,7 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                 onCompleteSetup = viewModel::completeShopSetup,
                 onReplayLast = viewModel::replayLast,
                 onReplayPayment = viewModel::replayPayment,
+                onDeletePayment = viewModel::deletePayment,
                 onAmountChanged = viewModel::onAmountInputChanged,
                 onQuickAmountClick = viewModel::setQuickAmount,
                 onSelectSimApp = viewModel::selectSimApp,
@@ -254,6 +255,7 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                 onOpenQrPay = { navigateToTab(PayChimeRoutes.QR_PAY) },
                 onOpenGuide = { navController.navigate(PayChimeRoutes.GUIDE) },
                 onSeeAllHistory = { navigateToTab(PayChimeRoutes.HISTORY) },
+                onRefreshReadiness = viewModel::refreshSystemStatus,
               )
             }
 
@@ -273,7 +275,7 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                 onCollectAmountChanged = viewModel::onCollectAmountChanged,
                 onQuickAmountClick = viewModel::setCollectQuickAmount,
                 onUpdateMerchantUpiId = viewModel::updateMerchantUpiId,
-                onConfirmQrReceived = { raw -> viewModel.recordQrCounterPayment(raw) },
+                onConfirmQrReceived = { raw, appId -> viewModel.recordQrCounterPayment(raw, appId) },
                 onRealUpiIntentResult = viewModel::handleRealUpiIntentResult,
                 onNotifyMessage = { msg ->
                   scope.launch {
@@ -290,6 +292,7 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                 onSearchChanged = viewModel::setHistorySearch,
                 onFilterChanged = viewModel::setHistoryAppFilter,
                 onReplayPayment = viewModel::replayPayment,
+                onDeletePayment = viewModel::deletePayment,
                 onClearHistory = viewModel::clearHistory,
                 onBuildShareText = viewModel::buildDailySummaryShareText,
               )
@@ -301,6 +304,10 @@ fun PayChimeApp(viewModel: PayChimeViewModel) {
                 onUpdateStoreName = viewModel::updateStoreName,
                 onUpdateMerchantUpiId = viewModel::updateMerchantUpiId,
                 onSetupCompleteToggle = viewModel::setSetupComplete,
+                onAutoListenToggle = viewModel::setAutoListenEnabled,
+                onAutoBankSmsToggle = viewModel::setAutoBankSmsEnabled,
+                onAutoBackgroundToggle = viewModel::setAutoBackgroundEnabled,
+                onPermissionsChanged = viewModel::refreshSystemStatus,
                 onLanguageSelected = viewModel::setLanguage,
                 onVolumeSelected = viewModel::setVolumeLevel,
                 onSpeechSpeedSelected = viewModel::setSpeechSpeed,

@@ -2,8 +2,8 @@ package com.example.audio
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
@@ -21,20 +21,33 @@ import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class SoundboxAnnouncer(private val context: Context) {
 
+  private data class AnnouncementRequest(
+    val amount: Double,
+    val language: SoundboxLanguage,
+    val volume: VolumeLevel,
+    val speechRate: Float,
+    val chimeEnabled: Boolean,
+    val vibrateEnabled: Boolean,
+  )
+
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+  private val queue = Channel<AnnouncementRequest>(Channel.UNLIMITED)
 
   private val _isSpeaking = MutableStateFlow(false)
   val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
@@ -43,11 +56,16 @@ class SoundboxAnnouncer(private val context: Context) {
   val ttsReady: StateFlow<Boolean> = _ttsReady.asStateFlow()
 
   private var tts: TextToSpeech? = null
-  private var announceJob: Job? = null
   private var activeFocusRequest: AudioFocusRequest? = null
+  @Volatile private var activeUtteranceDeferred: CompletableDeferred<Unit>? = null
 
   init {
     initTts()
+    scope.launch {
+      for (request in queue) {
+        processAnnouncement(request)
+      }
+    }
   }
 
   private fun initTts() {
@@ -69,24 +87,20 @@ class SoundboxAnnouncer(private val context: Context) {
               }
 
               override fun onDone(utteranceId: String?) {
-                _isSpeaking.value = false
-                abandonFocus()
+                activeUtteranceDeferred?.complete(Unit)
               }
 
               @Deprecated("Deprecated in Java")
               override fun onError(utteranceId: String?) {
-                _isSpeaking.value = false
-                abandonFocus()
+                activeUtteranceDeferred?.complete(Unit)
               }
 
               override fun onError(utteranceId: String?, errorCode: Int) {
-                _isSpeaking.value = false
-                abandonFocus()
+                activeUtteranceDeferred?.complete(Unit)
               }
 
               override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                _isSpeaking.value = false
-                abandonFocus()
+                activeUtteranceDeferred?.complete(Unit)
               }
             },
           )
@@ -108,23 +122,50 @@ class SoundboxAnnouncer(private val context: Context) {
     if (vibrateEnabled) {
       triggerHapticPulse()
     }
+    queue.trySend(
+      AnnouncementRequest(
+        amount = amount,
+        language = language,
+        volume = volume,
+        speechRate = speechRate,
+        chimeEnabled = chimeEnabled,
+        vibrateEnabled = vibrateEnabled,
+      ),
+    )
+  }
 
-    announceJob?.cancel()
-    announceJob =
-      scope.launch {
-        requestAudioFocus()
-        _isSpeaking.value = true
-        if (chimeEnabled) {
-          playChimeBell(volume.gain)
-          delay(90)
-        }
-        val phrase = SpeechPhraseFormatter.formatAnnouncement(amount, language)
-        speakText(phrase, language, volume.gain, speechRate)
+  private suspend fun processAnnouncement(request: AnnouncementRequest) {
+    requestAudioFocus()
+    _isSpeaking.value = true
+    try {
+      if (request.chimeEnabled) {
+        playChimeBell(request.volume.gain)
+        delay(80)
       }
+      if (!_ttsReady.value) {
+        if (tts == null) initTts()
+        withTimeoutOrNull(2_500L) {
+          _ttsReady.first { it }
+        }
+      }
+      val phrase = SpeechPhraseFormatter.formatAnnouncement(request.amount, request.language)
+      val done = speakTextAndAwait(phrase, request.language, request.volume.gain, request.speechRate)
+      if (done != null) {
+        withTimeoutOrNull(7_000L) { done.await() }
+      }
+    } finally {
+      activeUtteranceDeferred = null
+      _isSpeaking.value = false
+      abandonFocus()
+    }
   }
 
   fun stop() {
-    announceJob?.cancel()
+    while (queue.tryReceive().isSuccess) {
+      // Drain pending announcements
+    }
+    activeUtteranceDeferred?.complete(Unit)
+    activeUtteranceDeferred = null
     try {
       tts?.stop()
     } catch (_: Throwable) {
@@ -139,17 +180,15 @@ class SoundboxAnnouncer(private val context: Context) {
     return result >= TextToSpeech.LANG_AVAILABLE
   }
 
-  private fun speakText(
+  private fun speakTextAndAwait(
     text: String,
     language: SoundboxLanguage,
     gain: Float,
     speechRate: Float,
-  ) {
+  ): CompletableDeferred<Unit>? {
     val engine = tts
     if (engine == null || !_ttsReady.value) {
-      _isSpeaking.value = false
-      abandonFocus()
-      return
+      return null
     }
 
     val targetLocale = language.toLocale()
@@ -165,23 +204,20 @@ class SoundboxAnnouncer(private val context: Context) {
     engine.language = chosenLocale
     engine.setSpeechRate(speechRate.coerceIn(0.6f, 1.5f))
 
-    val spokenPhrase =
-      if (chosenLocale == targetLocale || language == SoundboxLanguage.EN) {
-        text
-      } else {
-        text
-      }
-
     val params =
       Bundle().apply {
         putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, gain.coerceIn(0.1f, 1.0f))
       }
 
+    val deferred = CompletableDeferred<Unit>()
+    activeUtteranceDeferred = deferred
     val utteranceId = UUID.randomUUID().toString()
-    val speakResult = engine.speak(spokenPhrase, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
-    if (speakResult == TextToSpeech.ERROR) {
-      _isSpeaking.value = false
-      abandonFocus()
+    val speakResult = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+    return if (speakResult == TextToSpeech.ERROR) {
+      activeUtteranceDeferred = null
+      null
+    } else {
+      deferred
     }
   }
 
@@ -203,7 +239,11 @@ class SoundboxAnnouncer(private val context: Context) {
           val attack = (i / (sampleRate * 0.008)).coerceAtMost(1.0)
           val decay = exp(-12.0 * t)
           val sample = sin(2.0 * PI * freq * t) * attack * decay * 0.45 * gain
-          pcm[offset + i] = (sample * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+          pcm[offset + i] =
+            (sample * Short.MAX_VALUE)
+              .toInt()
+              .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+              .toShort()
         }
       }
 
@@ -302,6 +342,7 @@ class SoundboxAnnouncer(private val context: Context) {
 
   fun shutdown() {
     stop()
+    queue.close()
     try {
       tts?.shutdown()
     } catch (_: Throwable) {
